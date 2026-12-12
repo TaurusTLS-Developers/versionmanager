@@ -14,8 +14,9 @@ const
  LPK_DSGN = '{$LPK_FILES_DT}';
  LPK_RTL = '{$LPK_FILES_RT}';
 
- GTEMPLATETYPES : array [0..3] of string = ('.pas-template',
-          '.lpk-template','.dpk-template','.dproj-template');
+ GTEMPLATETYPES : array [0..4] of string = ('.pas-template',
+          '.lpk-template','.dpk-template','.dproj-template',
+          '.dspec-template');
 
 type
   TProjectFile = class(TObject)
@@ -34,6 +35,7 @@ var
   GRootSrc, GTemplatesDir, GConfigDir : String;
 
 function CalcOutputFile(const AInputFileName : String) : String;
+procedure GetBuildNumber(const ABuild : String);
 procedure FindFilesToRead(root:String);
 procedure IterateThroughSourceDir(const ASrcRootDir : String);
 procedure ReadConfig;
@@ -42,7 +44,7 @@ procedure WriteConfig;
 procedure WriteVersions_txt;
 
 implementation
-uses IdGlobal, System.IOUtils, IniFiles, WinAPI.Ole2, Xml.XMLDoc, Xml.XMLIntf, Xml.xmldom;
+uses IdGlobal, System.IOUtils, IniFiles, XML.OmniXMLDom, Xml.XMLDoc, Xml.XMLIntf, Xml.xmldom;
 
 function CalcOutputFile(const AInputFileName : String) : String;
 begin
@@ -50,6 +52,16 @@ begin
     ExpandFileName(
     StringReplace( AInputFileName,GTemplatesDir,System.IOUtils.TPath.Combine([GRootSrc, 'Packages']),[rfIgnoreCase]))
     ,'-template','',[rfReplaceAll]);
+end;
+
+procedure GetBuildNumber(const ABuild : String);
+var LBuild : String;
+begin
+  LBuild := ABuild;
+  GMajorVersion := StrToInt(Fetch(LBuild,'.'));
+  GMinorVersion := StrToInt(Fetch(LBuild,'.'));
+  GRelease := StrToInt(Fetch(LBuild,'.'));
+  GBuild := StrToInt(LBuild);
 end;
 
 procedure FindFilesToRead(root:String);
@@ -137,6 +149,7 @@ procedure UpdateIncFile;
 var
   Lstr: TStringList;
 begin
+  Write('Creating TaurusTLS_Vers.inc...');
   Lstr := TStringList.Create;
   try
     Lstr.Add('const');
@@ -171,6 +184,7 @@ begin
   finally
     FreeAndNil(Lstr);
   end;
+  WriteLn('Done');
 end;
 
 procedure WriteConfig;
@@ -198,6 +212,7 @@ var
   LYear, LMonth, LDay : Word;
   LHour, LMin, LSec, LMSec : Word;
 begin
+  Write('Creating version.txt...');
   System.Assign(versions_txt,System.IOUtils.TPath.Combine([GRootSrc,'version.txt']));
   Rewrite(versions_txt);
   WriteLn(versions_txt,Format('%s: %d.%d.%d.%d',[ GProductName, GMajorVersion, GMinorVersion, GRelease, GBuild]));
@@ -205,6 +220,7 @@ begin
   DecodeTime(Now,LHour,LMin,LSec,LMSec);
   WriteLn(versions_txt,FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz',Now));
   Close(versions_txt);
+  WriteLn('Done');
 end;
 
 { TProjectFile }
@@ -217,7 +233,7 @@ begin
 end;
 
 initialization
-  CoInitialize(nil);
+  DefaultDOMVendor := sOmniXmlVendor;
   GRT_Units := TStringList.Create;
   GDT_Units := TStringList.Create;
   GRegister := TStringList.Create;
@@ -229,5 +245,4 @@ finalization
   FreeAndNil(GRegister);
   FreeAndNil(GDT_Units);
   FreeAndNil(GRT_Units);
-  CoUninitialize;
 end.

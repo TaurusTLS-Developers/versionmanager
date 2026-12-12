@@ -20,12 +20,15 @@ var i : Integer;
 begin
   for i := 0 to GTemplateFiles.Count -1 do
   begin
+    Write('Processing '+ExtractFileExt(GTemplateFiles[i])+'...');
     case IdGlobal.PosInStrArray(ExtractFileExt(GTemplateFiles[i]), GTEMPLATETYPES)  of
       0 : TPASProject.ReplaceInFile(GTemplateFiles[i]); //PAS
       1 : TLPKProject.ReplaceInFile(GTemplateFiles[i]); //LPK
       2 : TDPKProject.ReplaceInFile(GTemplateFiles[i]); //DPK
       3 : TDPROJProject.ReplaceInFile(GTemplateFiles[i]) ; //DPROJ
+      4 : TDSPECProject.ReplaceInFile(GTemplateFiles[i]) ; //DSPEC
     end;
+    WriteLn('Done');
   end;
 end;
 
@@ -41,6 +44,7 @@ begin
       WriteLn('Root Source Directory');
       WriteLn('Templates Directory');
       WriteLn('Configuration Directory');
+      WriteLn('[Version number (e.g. 1.1.0.62)]');
     end
     else
     begin
@@ -49,12 +53,21 @@ begin
       GConfigDir := ParamStr(3);
       ReadConfig;
       GExclude.LoadFromFile(System.IOUtils.TPath.Combine([GConfigDir,'exclude.txt']));
+      if ParamCount > 3 then
+      begin
+        GetBuildNumber(ParamStr(4));
+      end
+      else
+      begin
+        Inc(GBuild);
+      end;
       IterateThroughSourceDir(GRootSrc);
       GTemplateFiles.Clear;
       FindFilesToRead(GTemplatesDir);
       ProcessPackages;
       WriteConfig;
       WriteVersions_txt;
+      UpdateIncFile;
     end;
   except
     on E: Exception do
