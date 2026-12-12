@@ -10,16 +10,34 @@ type
     function ReplaceWithMetaData(const AFileContents : String) : String; override;
   public
     function ReplaceUnitsIn(AUnits : TStrings; const APath, AFileContents, APattern : String) : String; override;
+    class procedure ReplaceInFile(const AFileName : String); override;
   end;
 
 implementation
-uses System.SysUtils;
+uses System.IOUtils, System.SysUtils;
 
 { TDSPECProject }
 
 function TDSPECProject.ListUnits(AUnits: TStrings; const APath: String): String;
 begin
   Result := '';
+end;
+
+class procedure TDSPECProject.ReplaceInFile(const AFileName: String);
+var
+  LProj : TDSPECProject;
+  LFileContents : String;
+  LFileToWrite : String;
+begin
+  LProj := TDSPECProject.Create;
+  try
+    LFileContents :=  System.IOUtils.TFile.ReadAllText( AFileName);
+    LFileToWrite := CalcOutputFile(AFileName);
+    LFileContents := LProj.ReplaceWithMetaData(LFileContents);
+    System.IOUtils.TFile.WriteAllText( LFileToWrite, LFileContents );
+  finally
+    FreeAndNil(LProj);
+  end;
 end;
 
 function TDSPECProject.ReplaceUnitsIn(AUnits: TStrings; const APath,

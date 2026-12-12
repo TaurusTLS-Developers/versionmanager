@@ -1,17 +1,19 @@
 unit ver_lpk;
 
 interface
-uses ver_globals, System.Classes, System.SysUtils;
+uses ver_globals, System.Classes;
 
 type
   TLPKProject = class(TProjectFile)
   protected
     function ListUnits(AUnits : TStrings; const APath : String) : String; override;
     function ReplaceWithMetaData(const AFileContents : String) : String; override;
+  public
+    class procedure ReplaceInFile(const AFileName : String); override;
   end;
 
 implementation
-uses Xml.xmldom, Xml.XMLIntf, Xml.XMLDoc;
+uses System.IOUtils, System.SysUtils, xmldom, Xml.XMLIntf, Xml.XMLDoc;
 
 { TLPKProject }
 
@@ -35,6 +37,30 @@ begin
     begin
       Result := Result + sLineBreak;
     end;
+  end;
+end;
+
+class procedure TLPKProject.ReplaceInFile(const AFileName: String);
+var LProj : TLPKProject;
+  LFileContents : String;
+  LFileToWrite : String;
+begin
+  LProj := TLPKProject.Create;
+  try
+    LFileContents :=  System.IOUtils.TFile.ReadAllText( AFileName);
+    LFileToWrite := CalcOutputFile(AFileName);
+    if Pos(LPK_DSGN,LFileContents) > 0 then
+    begin
+      LFileContents := StringReplace( LFileContents, LPK_DSGN, LProj.ListUnits(GDT_Units, '..\..\Source\Design\'),[rfReplaceAll]);
+    end;
+    if Pos(LPK_RTL,LFileContents) > 0 then
+    begin
+      LFileContents := StringReplace( LFileContents, LPK_RTL, LProj.ListUnits(GRT_Units, '..\..\Source\'),[rfReplaceAll]);
+    end;
+    LFileContents := LProj.ReplaceWithMetaData(LFileContents);
+    System.IOUtils.TFile.WriteAllText( LFileToWrite, LFileContents );
+  finally
+    FreeAndNil(LProj);
   end;
 end;
 

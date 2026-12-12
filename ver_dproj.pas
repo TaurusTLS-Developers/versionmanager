@@ -8,10 +8,12 @@ type
   protected
     function ListUnits(AUnits : TStrings; const APath : String) : String; override;
     function ReplaceWithMetaData(const AFileContents : String) : String; override;
+  public
+    class procedure ReplaceInFile(const AFileName : String); override;
   end;
 
 implementation
-uses System.SysUtils, System.Variants, Xml.xmldom, Xml.XMLIntf, Xml.XMLDoc;
+uses System.IOUtils, System.SysUtils, System.Variants, Xml.omnixmldom, Xml.xmldom, Xml.XMLIntf, Xml.XMLDoc;
 
 { TDPROJProject }
 
@@ -23,6 +25,32 @@ begin
   for i := 0 to AUnits.Count - 1 do
   begin
      Result := Result + '		<DCCReference Include="' + APath + AUnits[i] + '"/>' + sLineBreak;
+  end;
+end;
+
+class procedure TDPROJProject.ReplaceInFile(const AFileName: String);
+var
+  LProj : TDPROJProject;
+  LFileContents : String;
+  LFileToWrite : String;
+  LWarn : Boolean;
+begin
+  LProj := TDPROJProject.Create;
+  try
+    LFileContents :=  System.IOUtils.TFile.ReadAllText( AFileName);
+    LFileToWrite := CalcOutputFile(AFileName);
+    if Pos(DPROJ_DSGN,LFileContents) > 0 then
+    begin
+      LFileContents := StringReplace( LFileContents, DPROJ_DSGN, LProj.ListUnits(GDT_Units,'..\..\Source\Design\'),[rfReplaceAll]);
+    end;
+    if Pos(DPROJ_RTL,LFileContents) > 0 then
+    begin
+      LFileContents := StringReplace( LFileContents, DPROJ_RTL, LProj.ListUnits(GRT_Units,'..\..\Source\'),[rfReplaceAll]);
+    end;
+    LFileContents := LProj.ReplaceWithMetaData(LFileContents);
+    System.IOUtils.TFile.WriteAllText( LFileToWrite, LFileContents );
+  finally
+    FreeAndNil(LProj);
   end;
 end;
 
@@ -53,7 +81,9 @@ begin
     LKeys.QuoteChar := #0;
     LXMLDoc := TXMLDocument.Create(nil);
     try
+      LXMLDoc.DOMVendor := GetDOMVendor(sOmniXmlVendor);
       LXMLDoc.LoadFromXML(AFileContents);
+      LXMLDoc.Active := True;
       LRoot := LXMLDoc.DocumentElement;
       for i := 0 to LRoot.ChildNodes.Count - 1 do
       begin
