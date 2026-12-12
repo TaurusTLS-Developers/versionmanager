@@ -66,36 +66,33 @@ end;
 
 function TLPKProject.ReplaceWithMetaData(const AFileContents: String): String;
 var
-  LXMLDoc : TXMLDocument;
+  LXMLDoc : IXMLDocument;
   LRoot, LXMLNode: IXMLNode;
   i : Integer;
 begin
-  LXMLDoc := TXMLDocument.Create(nil);
-  try
-    LXMLDoc.LoadFromXML(AFileContents);
-    LRoot := LXMLDoc.DocumentElement;
-    for i := 0 to LRoot.ChildNodes.Count - 1 do
-    begin
-      LXMLNode := LRoot.ChildNodes[i];
-      LXMLNode.ChildNodes['Author'].Attributes['Value'] := GCompanyName;
-      LXMLNode.ChildNodes.Delete('Version');
-      LXMLNode.ChildNodes['Version'].Attributes['Major'] := GMajorVersion;
-      if GMinorVersion <> 0 then
-      begin
-        LXMLNode.ChildNodes['Version'].Attributes['Minor'] := GMinorVersion;
-      end;
-      if GRelease <> 0 then
-      begin
-        LXMLNode.ChildNodes['Version'].Attributes['Release'] := GRelease;
-      end;
-      if GBuild <> 0 then
-      begin
-        LXMLNode.ChildNodes['Version'].Attributes['Build'] := GBuild;
-      end;
-    end;
+  LXMLDoc := NewXMLDocument;
 
-  finally
-    FreeAndNil(LXMLDoc);
+  LXMLDoc.LoadFromXML(AFileContents);
+  LXMLDoc.Active := True;
+  LRoot := LXMLDoc.DocumentElement;
+  for i := 0 to LRoot.ChildNodes.Count - 1 do
+  begin
+    LXMLNode := LRoot.ChildNodes[i];
+    LXMLNode.ChildNodes['Author'].Attributes['Value'] := GCompanyName;
+    LXMLNode.ChildNodes.Delete('Version');
+    LXMLNode.ChildNodes['Version'].Attributes['Major'] := GMajorVersion;
+    if GMinorVersion <> 0 then
+    begin
+      LXMLNode.ChildNodes['Version'].Attributes['Minor'] := GMinorVersion;
+    end;
+    if GRelease <> 0 then
+    begin
+      LXMLNode.ChildNodes['Version'].Attributes['Release'] := GRelease;
+    end;
+    if GBuild <> 0 then
+    begin
+      LXMLNode.ChildNodes['Version'].Attributes['Build'] := GBuild;
+    end;
   end;
 end;
 

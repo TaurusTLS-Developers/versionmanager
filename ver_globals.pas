@@ -42,7 +42,7 @@ procedure WriteConfig;
 procedure WriteVersions_txt;
 
 implementation
-uses IdGlobal, System.IOUtils, IniFiles;
+uses IdGlobal, System.IOUtils, IniFiles, WinAPI.Ole2, Xml.XMLDoc, Xml.XMLIntf, Xml.xmldom;
 
 function CalcOutputFile(const AInputFileName : String) : String;
 begin
@@ -217,6 +217,7 @@ begin
 end;
 
 initialization
+  CoInitialize(nil);
   GRT_Units := TStringList.Create;
   GDT_Units := TStringList.Create;
   GRegister := TStringList.Create;
@@ -228,4 +229,5 @@ finalization
   FreeAndNil(GRegister);
   FreeAndNil(GDT_Units);
   FreeAndNil(GRT_Units);
+  CoUninitialize;
 end.
