@@ -68,6 +68,7 @@ begin
       WriteConfig;
       WriteVersions_txt;
       UpdateIncFile;
+      UpdateDsgnResourceStrings;
     end;
   except
     on E: Exception do

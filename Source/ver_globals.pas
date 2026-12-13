@@ -40,6 +40,7 @@ procedure FindFilesToRead(root:String);
 procedure IterateThroughSourceDir(const ASrcRootDir : String);
 procedure ReadConfig;
 procedure UpdateIncFile;
+procedure UpdateDsgnResourceStrings;
 procedure WriteConfig;
 procedure WriteVersions_txt;
 
@@ -181,6 +182,40 @@ begin
       IntToStr(GBuild) + '''; {do not localize}');
 
     Lstr.SaveToFile(System.IOUtils.TPath.Combine([GRootSrc,'Source', 'TaurusTLS_Vers.inc']));
+  finally
+    FreeAndNil(Lstr);
+  end;
+  WriteLn('Done');
+end;
+
+procedure UpdateDsgnResourceStrings;
+var
+  Lstr: TStringList;
+  i: Integer;
+  LFileToUpdate : String;
+begin
+  Write('Updating TaurusTLS_Dsn_ResourceStrings.pas...');
+  LFileToUpdate := System.IOUtils.TPath.Combine([GRootSrc,'Source', 'Design','TaurusTLS_Dsn_ResourceStrings.pas']);
+  Lstr := TStringList.Create;
+  try
+    Lstr.LoadFromFile(LFileToUpdate);
+    for i := 0 to Lstr.Count - 1 do
+    begin
+      if Pos(' RSCopyright = ', Lstr[i]) > 0 then
+      begin
+        Lstr[i] := '  RSCopyright = ''' + GCopyright + ''';';
+      end;
+      if Pos(' RSTaurusTLS = ', Lstr[i]) > 0  then
+      begin
+        Lstr[i] := '  RSTaurusTLS = ''' + GProductName + ''';';
+      end;
+  // Disabled this substitution as code now correclty render versions.
+      if Pos(' RSAAboutMenuItemName = ', Lstr[i]) > 0 then
+      begin
+        Lstr[i] := '  RSAAboutMenuItemName = ''&About ' + GProductName + ' '';';
+      end;
+    end;
+    Lstr.SaveToFile(LFileToUpdate);
   finally
     FreeAndNil(Lstr);
   end;
