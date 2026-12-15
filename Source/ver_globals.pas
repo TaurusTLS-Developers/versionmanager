@@ -40,7 +40,6 @@ procedure FindFilesToRead(root:String);
 procedure IterateThroughSourceDir(const ASrcRootDir : String);
 procedure ReadConfig;
 procedure UpdateIncFile;
-procedure UpdateDsgnResourceStrings;
 procedure WriteConfig;
 procedure WriteVersions_txt;
 
