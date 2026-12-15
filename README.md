@@ -28,4 +28,18 @@ versionmanager is an internal solution that manages the packages for the TaurusT
 
 4. On optional version number in the form, `major.minor.release.build`.
 
-   
+   ## Sample versionmanager.ini file
+
+```
+[Version]
+major=1
+minor=1
+release=0
+build=61
+[Company]
+Name=TaurusTLS Developers
+[Copyright]
+Notice=Copyright (c) 2026 TaurusTLS Developers.  All Rights Reserved.
+[Product]
+Name=TaurusTLS
+```
