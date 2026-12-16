@@ -37,6 +37,7 @@ var
 function CalcOutputFile(const AInputFileName : String) : String;
 procedure GetBuildNumber(const ABuild : String);
 procedure FindFilesToRead(root:String);
+function InjectEOLAfterProlog(const AXML : String) : String;
 procedure IterateThroughSourceDir(const ASrcRootDir : String);
 procedure ReadConfig;
 procedure UpdateIncFile;
@@ -89,6 +90,15 @@ begin
   end;
 end;
 
+function InjectEOLAfterProlog(const AXML : String) : String;
+begin
+  Result := AXML;
+  // Replace the first closing prolog tag if it isn't already followed by a line break
+  if Pos('?>' + sLineBreak, Result) = 0 then
+  begin
+    Result := StringReplace(Result, '?>', '?>' + sLineBreak, []);
+  end;
+end;
 
 procedure IterateThroughSourceDir(const ASrcRootDir : String);
 var

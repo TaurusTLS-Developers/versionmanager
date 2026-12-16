@@ -69,10 +69,14 @@ var
   LXMLDoc : IXMLDocument;
   LRoot, LXMLNode: IXMLNode;
   i : Integer;
+  LFileContents : UTF8String;
 begin
   LXMLDoc := NewXMLDocument;
 
   LXMLDoc.LoadFromXML(AFileContents);
+  LXMLDoc.Options := LXMLDoc.Options + [doNodeAutoIndent];
+  LXMLDoc.Encoding := 'UTF-8';
+  LXMLDoc.NodeIndentStr := '  ';
   LXMLDoc.Active := True;
   LRoot := LXMLDoc.DocumentElement;
   for i := 0 to LRoot.ChildNodes.Count - 1 do
@@ -94,6 +98,13 @@ begin
       LXMLNode.ChildNodes['Version'].Attributes['Build'] := GBuild;
     end;
   end;
+
+  //Do things through a UTF8String before passing to Result to
+  //force UTF8-encoding for the XML output and specify that in
+  //the XML Prolog.
+  LXMLDoc.SaveToXML(LFileContents);
+  //Add EOL after XML Prolog.
+  Result := InjectEOLAfterProlog(FormatXMLData(LFileContents));
 end;
 
 end.
