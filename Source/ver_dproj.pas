@@ -80,6 +80,8 @@ begin
     LKeys.QuoteChar := #0;
     LXMLDoc := NewXMLDocument;
     LXMLDoc.LoadFromXML(AFileContents);
+    LXMLDoc.Options := LXMLDoc.Options + [doNodeAutoIndent];
+    LXMLDoc.NodeIndentStr := '    ';
     LXMLDoc.Active := True;
     LRoot := LXMLDoc.DocumentElement;
     for i := 0 to LRoot.ChildNodes.Count - 1 do
@@ -122,7 +124,8 @@ begin
       // Keep SDK levels, bundle identity and custom metadata from the template.
       LXMLNode['VerInfo_Keys'] := LKeys.DelimitedText;
     end;
-    LXMLDoc.SaveToXML(Result)
+    LXMLDoc.SaveToXML(Result);
+    Result := InjectEOLAfterProlog(FormatXMLData(Result));
   finally
     FreeAndNil(LKeys);
   end;
