@@ -20,22 +20,21 @@ versionmanager is an internal solution that manages the packages for the TaurusT
 
 ## Parameters
 
-1. Root directory for the TaurusTLS source-code.  This should have a `Packages`, `Source` and `Source\Design` subdirectory hierarchy.
+1. Configuration files directory.  This includes the `versionmanager.ini` file and `excludes.txt` files.
 
-2. Directory where the package templates are located.  This should mirror the hierarchy described in the first item in this list.
-
-3. Configuration files directory.  This includes the `versionmanager.ini` file and `excludes.txt` files.
-
-4. On optional version number in the form, `major.minor.release.build`.
+2. On optional version number in the form, `major.minor.release.build`.
 
    ## Sample versionmanager.ini file
 
 ```
+[path]
+Root_Source_Dir=C:\project\root
+Templates_Dir=C:\project\templates
 [Version]
 major=1
 minor=1
 release=0
-build=61
+build=62
 [Company]
 Name=TaurusTLS Developers
 [Copyright]

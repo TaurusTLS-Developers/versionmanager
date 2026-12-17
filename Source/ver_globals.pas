@@ -143,6 +143,9 @@ begin
      System.IOUtils.TPath.Combine([ GConfigDir,
      ChangeFileExt(ExtractFileName(ParamStr(0)),'.ini')]));
    try
+     GRootSrc := Lini.ReadString('Path','Root_Source_Dir',ExtractFilePath(ParamStr(0)));
+     GTemplatesDir := Lini.ReadString('Path','Templates_Dir',
+       System.IOUtils.TPath.Combine([ExtractFilePath(ParamStr(0)),'templates']));
      GMajorVersion := Lini.ReadInteger('Version','major',1);
      GMinorVersion := Lini.ReadInteger('Version','minor', 0);
      GRelease := Lini.ReadInteger('Version','release', 0);
@@ -209,6 +212,8 @@ begin
      System.IOUtils.TPath.Combine([ GConfigDir,
      ChangeFileExt(ExtractFileName(ParamStr(0)),'.ini')]));
    try
+     Lini.WriteString('Path','Root_Source_Dir',GRootSrc);
+     Lini.WriteString('Path','Templates_Dir',GTemplatesDir);
      Lini.WriteInteger('Version','major', GMajorVersion);
      Lini.WriteInteger('Version','minor', GMinorVersion);
      Lini.WriteInteger('Version','release',GRelease);

@@ -35,22 +35,18 @@ end;
 begin
   try
     { TODO -oUser -cConsole Main : Insert code here }
-    if ParamCount < 3 then
+    if ParamCount < 1 then
     begin
       WriteLn('Version Manager');
       WriteLn('');
       WriteLn('Parameters:');
       WriteLn('');
-      WriteLn('Root Source Directory');
-      WriteLn('Templates Directory');
       WriteLn('Configuration Directory');
       WriteLn('[Version number (e.g. 1.1.0.62)]');
     end
     else
     begin
-      GRootSrc := ParamStr(1);
-      GTemplatesDir := ParamStr(2);
-      GConfigDir := ParamStr(3);
+      GConfigDir := ParamStr(1);
       ReadConfig;
       GExclude.LoadFromFile(System.IOUtils.TPath.Combine([GConfigDir,'exclude.txt']));
       if ParamCount > 3 then
