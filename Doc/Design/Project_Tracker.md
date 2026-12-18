@@ -11,8 +11,8 @@
 | Gate | Milestone | Status | Notes |
 | :--- | :--- | :--- | :--- |
 | **Gate 1** | Architecture & High-Level Design (`VersionManager_HLD.md`) | **Approved** | HLD approved on 2026-12-17; living detailed design in `VersionManager_DDD.md` updated with `LastChange` UTC ISO-8601 key in `version.ini`. |
-| **Gate 2** | Core Types, Exceptions & Logging (`VersionManager.Types`, `VersionManager.Logging`) | **Done (Verified — Pending Review)** | Implemented `VersionManager.Types.pas` (including `TMemBarrier`) and `VersionManager.Logging.pas` (`TCustomLogger = class abstract`, `TMonitor`-based locking); verified with DUnitX 2.0.1 on Delphi Win32 & Win64 (0 warnings, 0 hints, 36/36 tests passed, 0 leaks). |
-| **Gate 3** | Config, Versioning, Scanner & XML (`VersionManager.Config`, `Version`, `Scanner`, `Xml`) | **Pending** | Concrete Delphi helpers calling `System.IOUtils`, `System.Masks`, `TMemIniFile`, `System.DateUtils`, and `IXMLDocument` (`OmniXMLDom`) directly. |
+| **Gate 2** | Core Types, Exceptions & Logging (`VersionManager.Types`, `VersionManager.Logging`) | **Approved** | Committed & signed on `refactor/full_review` (`VersionManager.Types`, `VersionManager.Logging`, DUnitX 2.0.1 tests). |
+| **Gate 3** | Config, Versioning, Scanner & XML (`VersionManager.Config`, `Version`, `Scanner`, `Xml`) | **In Progress (`VersionManager.Config.pas` Tentatively Approved & Committed)** | Committed `TSanitizer`, `TPathHelper` & `TConfigRepository` (`VersionManager.Config.pas`) with DUnitX tests (`48/48` passing on Win32/Win64, 0 leaks, 0 warnings). Next: `VersionManager.Version.pas`. |
 | **Gate 4** | Target Transformers & XML Templates (`VersionManager.Targets*`) | **Pending** | `.dproj`, `.groupproj`, `.dpk`, `.lpk`, `.lpi`, `.dspec`. |
 | **Gate 5** | CLI LLD, Engine, CLI & E2E CI Verification (`VersionManager.Engine`, `VersionManager.Cli`) | **Pending** | Requires `VersionManager_CLI_LLD.md` review; verifies generated Delphi (`dcc32`/`dcc64`) & Lazarus (`lazbuild`) targets. |
 
