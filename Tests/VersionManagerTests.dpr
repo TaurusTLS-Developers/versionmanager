@@ -1,0 +1,75 @@
+program VersionManagerTests;
+
+{$IFNDEF TESTINSIGHT}
+{$IFDEF MSWINDOWS}
+  {$APPTYPE CONSOLE}
+{$ENDIF}
+{$ENDIF}
+{$STRONGLINKTYPES ON}
+
+uses
+  System.SysUtils,
+  {$IFDEF TESTINSIGHT}
+  TestInsight.DUnitX,
+  {$ELSE}
+  DUnitX.Loggers.Console,
+  DUnitX.Loggers.Xml.NUnit,
+  {$ENDIF}
+  DUnitX.TestFramework,
+  VersionManager.Types in '..\Source\VersionManager.Types.pas',
+  VersionManager.Logging in '..\Source\VersionManager.Logging.pas',
+  VersionManager.Tests.Types in 'VersionManager.Tests.Types.pas',
+  VersionManager.Tests.Logging in 'VersionManager.Tests.Logging.pas';
+
+{$IFNDEF TESTINSIGHT}
+var
+  LRunner: ITestRunner;
+  LResults: IRunResults;
+  LLogger: ITestLogger;
+  LNUnitLogger: ITestLogger;
+{$ENDIF}
+begin
+  ReportMemoryLeaksOnShutdown := True;
+  {$IFDEF TESTINSIGHT}
+  TestInsight.DUnitX.RunRegisteredTests;
+  {$ELSE}
+  try
+    TDUnitX.Options.ExitBehavior := TDUnitXExitBehavior.Continue;
+    TDUnitX.CheckCommandLine;
+
+    LRunner := TDUnitX.CreateRunner;
+    LRunner.UseRTTI := True;
+    LRunner.FailsOnNoAsserts := False;
+
+    if TDUnitX.Options.ConsoleMode <> TDUnitXConsoleMode.Off then
+    begin
+      LLogger := TDUnitXConsoleLogger.Create(
+        TDUnitX.Options.ConsoleMode = TDUnitXConsoleMode.Quiet);
+      LRunner.AddLogger(LLogger);
+    end;
+
+    if TDUnitX.Options.XMLOutputFile <> '' then
+    begin
+      LNUnitLogger := TDUnitXXMLNUnitFileLogger.Create(TDUnitX.Options.XMLOutputFile);
+      LRunner.AddLogger(LNUnitLogger);
+    end;
+
+    LResults := LRunner.Execute;
+    if not LResults.AllPassed then
+      System.ExitCode := EXIT_ERRORS;
+
+    if TDUnitX.Options.ExitBehavior = TDUnitXExitBehavior.Pause then
+    begin
+      System.Writeln;
+      System.Write('Done.. press <Enter> key to quit.');
+      System.Readln;
+    end;
+  except
+    on E: Exception do
+    begin
+      System.Writeln(ErrOutput, E.ClassName, ': ', E.Message);
+      System.ExitCode := EXIT_ERRORS;
+    end;
+  end;
+  {$ENDIF}
+end.
