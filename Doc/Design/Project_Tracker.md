@@ -1,0 +1,44 @@
+# VersionManager — Project Tracker & Decision Log
+
+**High-Level Design:** [VersionManager_HLD.md](VersionManager_HLD.md)  
+**Detailed Design:** [VersionManager_DDD.md](VersionManager_DDD.md) *(living document)*  
+**Exit Criteria:** [Exit_Criteria.md](Exit_Criteria.md)  
+
+---
+
+## 1. Gate Status Tracker
+
+| Gate | Milestone | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| **Gate 1** | Architecture & High-Level Design (`VersionManager_HLD.md`) | **Approved** | HLD approved on 2026-12-17; living detailed design in `VersionManager_DDD.md` updated with `LastChange` UTC ISO-8601 key in `version.ini`. |
+| **Gate 2** | Core Types, Exceptions & Logging (`VersionManager.Types`, `VersionManager.Logging`) | **Done (Verified — Pending Review)** | Implemented `VersionManager.Types.pas` (including `TMemBarrier`) and `VersionManager.Logging.pas` (`TCustomLogger = class abstract`, `TMonitor`-based locking); verified with DUnitX 2.0.1 on Delphi Win32 & Win64 (0 warnings, 0 hints, 36/36 tests passed, 0 leaks). |
+| **Gate 3** | Config, Versioning, Scanner & XML (`VersionManager.Config`, `Version`, `Scanner`, `Xml`) | **Pending** | Concrete Delphi helpers calling `System.IOUtils`, `System.Masks`, `TMemIniFile`, `System.DateUtils`, and `IXMLDocument` (`OmniXMLDom`) directly. |
+| **Gate 4** | Target Transformers & XML Templates (`VersionManager.Targets*`) | **Pending** | `.dproj`, `.groupproj`, `.dpk`, `.lpk`, `.lpi`, `.dspec`. |
+| **Gate 5** | CLI LLD, Engine, CLI & E2E CI Verification (`VersionManager.Engine`, `VersionManager.Cli`) | **Pending** | Requires `VersionManager_CLI_LLD.md` review; verifies generated Delphi (`dcc32`/`dcc64`) & Lazarus (`lazbuild`) targets. |
+
+---
+
+## 2. Resolved Decisions & Open Review Checkpoints
+
+| Topic | Decision / Status |
+| :--- | :--- |
+| **Tool Compiler vs. Supported Targets** | **Approved.** `VersionManager` itself is compiled exclusively with **Delphi** (dropping FPC/Lazarus compilation of the tool), while retaining full generation of both **Delphi** (`.dproj`, `.groupproj`, `.dpk`, `.dspec`) and **Lazarus** (`.lpk`, `.lpi`) project/package files. |
+| **Minimal Abstractions (`TCustom*`)** | **Approved.** Use Delphi's built-in interfaces (`IXMLDocument`, `IXMLNode`) directly without custom `I*` interfaces or wrapper classes (`TFileSystem`, `TGlobMatcher`, `TXmlDocument`); abstract `TCustom*` classes kept strictly for `TCustomLogger` and `TCustomTargetTransformer`. |
+| **Dotted Unit Namespaces (`VersionManager.*`)** | **Approved (Proposal in `VersionManager_DDD.md`).** Proposed 11-unit layout (`VersionManager.Types`, `Logging`, `Config`, `Version`, `Scanner`, `Xml`, `Targets`, `Targets.Delphi`, `Targets.Lazarus`, `Engine`, `Cli`) with exact PascalCase filenames; subject to adjustment during implementation. |
+| **Server & Desktop Multi-Platform Delphi Targets** | **Approved.** Primary: Windows & Linux; Optional: macOS. Delphi `.dproj` targets: `Win32`, `Win64`, `Linux64`, `OSX64`, `OSXARM64`. Sequential v1 execution with stateless transformers ready for future parallelism. |
+| **Standalone Decoupling** | **Approved.** Zero dependencies from `versionmanager` onto `TaurusTLS`; consumer repo supplies its own INI configs/templates; `..\TaurusTLS` used strictly as an external test fixture. |
+| **Version Storage & Compatibility Output** | **Approved.** `version.ini` (`TVersionStore`) is the authoritative source with `LastChange` UTC ISO-8601 key; `version.txt` (`TVersionCompatWriter`) is emitted as a read-only compatibility output (`# Auto-generated file, do not edit`). |
+| **INI Path Formatting & Quoting** | **Approved.** Standardize INI paths on `/` while normalizing both `/` and `\` at runtime; `TMemIniFile` natively preserves spaces without mandatory quotes. |
+| **Logging (`TCustomLogger`)** | **Approved.** Contract (`TCustomLogger`) + concrete sinks (`TConsoleLogger`, `TFileLogger`, `TCompositeLogger`, `TNullLogger`) consolidated in Gate 2 (`VersionManager.Logging.pas`). |
+| **Core Collection Types & Ownership** | **Approved.** Use named collection aliases (`TCompilerConditionList`, `TTargetConfigMap`, `TUnitFileEntryList`); `TTargetConfigMap = TObjectDictionary<string, TTargetConfig>` enforces unique target names (`TIStringComparer.Ordinal`). |
+| **Version Info Methods (`TVersionInfo`)** | **Approved.** `constructor Create` (local→UTC), `class function CreateUTC` (explicit UTC; avoids `dcc64` `W1029`), `SetVersion`, `SetVersionMajor`, `SetVersionMinor`, and monotonic `BumpVersion` (absorbing `TVersionBumpPolicy`). |
+| **Input Sanitization & Bounded File Reading** | **Approved.** Validate/sanitize CLI args (OS governs length), INI configs/version files, and parsed source/template files; reject oversized files exceeding `TMasterConfig.MaxFileSizeBytes` (default `DefaultMaxTextFileBytes = 16 MiB`). |
+| **Multi-Form / `{$R *.dfm}` Scanning** | **Deferred.** Skipped for v1 (`TUnitFileEntry` retains single-form pairing plus explicit `[Forms]` entries); revisit if multi-form unit scanning is needed later. |
+| **CLI Architecture (`VersionManager.Cli`)** | **Tentatively Approved.** Single Delphi CLI unit; proceed with dedicated `VersionManager_CLI_LLD.md` review before Gate 5 implementation. |
+
+---
+
+## 3. Daily Tracking Convention
+
+- Detailed daily completion logs and verification results are recorded in `Temp/Tracking/YYYYMMDD.md` (updated throughout the day as tasks finish, with a new file created on each subsequent day).
+- This document (`Project_Tracker.md`) remains the concise high-level status summary and decision register.
