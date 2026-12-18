@@ -7,7 +7,9 @@ program versionmanager;
 {$R *.res}
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  VersionManager.Types in 'VersionManager.Types.pas',
+  VersionManager.Logging in 'VersionManager.Logging.pas';
 
 begin
   try
