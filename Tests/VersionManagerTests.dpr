@@ -18,8 +18,10 @@ uses
   DUnitX.TestFramework,
   VersionManager.Types in '..\Source\VersionManager.Types.pas',
   VersionManager.Logging in '..\Source\VersionManager.Logging.pas',
+  VersionManager.Config in '..\Source\VersionManager.Config.pas',
   VersionManager.Tests.Types in 'VersionManager.Tests.Types.pas',
-  VersionManager.Tests.Logging in 'VersionManager.Tests.Logging.pas';
+  VersionManager.Tests.Logging in 'VersionManager.Tests.Logging.pas',
+  VersionManager.Tests.Config in 'VersionManager.Tests.Config.pas';
 
 {$IFNDEF TESTINSIGHT}
 var
