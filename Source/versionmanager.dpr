@@ -9,7 +9,8 @@ program versionmanager;
 uses
   System.SysUtils,
   VersionManager.Types in 'VersionManager.Types.pas',
-  VersionManager.Logging in 'VersionManager.Logging.pas';
+  VersionManager.Logging in 'VersionManager.Logging.pas',
+  VersionManager.Config in 'VersionManager.Config.pas';
 
 begin
   try

@@ -221,6 +221,7 @@
         </DelphiCompile>
         <DCCReference Include="VersionManager.Types.pas"/>
         <DCCReference Include="VersionManager.Logging.pas"/>
+        <DCCReference Include="VersionManager.Config.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

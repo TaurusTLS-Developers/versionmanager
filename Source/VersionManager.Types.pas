@@ -10,7 +10,7 @@ uses
 
 const
   /// <summary>Default maximum size (16 MiB) allowed when loading text, INI, template, or source files.</summary>
-  DefaultMaxTextFileBytes: Int64 = 16 * 1024 * 1024;
+  DefaultMaxTextFileBytes = Int64(16 * 1024 * 1024);
 
 type
   /// <summary>Logging severity levels supported across VersionManager components.</summary>
