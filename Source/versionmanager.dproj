@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <ProjectGuid>{75E3740C-2FF1-4996-A3EC-D8AB16DF108D}</ProjectGuid>
         <ProjectVersion>20.5</ProjectVersion>
@@ -219,12 +219,6 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
-        <DCCReference Include="ver_dproj.pas"/>
-        <DCCReference Include="ver_dpk.pas"/>
-        <DCCReference Include="ver_pas.pas"/>
-        <DCCReference Include="ver_lpk.pas"/>
-        <DCCReference Include="ver_globals.pas"/>
-        <DCCReference Include="ver_dspec.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
