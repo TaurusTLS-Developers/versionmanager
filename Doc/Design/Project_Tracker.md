@@ -14,7 +14,7 @@
 | **Gate 2** | Core Types, Exceptions & Logging (`VersionManager.Types`, `VersionManager.Logging`) | **Approved** | Committed & signed on `refactor/full_review` (`VersionManager.Types`, `VersionManager.Logging`, DUnitX 2.0.1 tests). |
 | **Gate 3** | Config, Versioning, Scanner & XML (`VersionManager.Config`, `Version`, `Scanner`, `Xml`) | **Approved (Ready for Gate 4)** | All 4 Gate 3 units + Gate 2/3 OOP audit committed (`record` helpers in `Types`/`Xml`, stateful services across `Config`/`Version`/`Xml`/`Scanner`, `70/70` DUnitX 2.0.1 tests passing on Win32/Win64, 0 leaks, 0 warnings, 0 hints). |
 | **Gate 4** | Target Transformers & XML Templates (`VersionManager.Targets*`) | **Approved (Ready for Gate 5)** | Committed `VersionManager.Targets.pas`, `VersionManager.Targets.Delphi.pas`, and `VersionManager.Targets.Lazarus.pas` with DUnitX tests (`82/82` passing on Win32/Win64, 0 leaks, 0 warnings, 0 hints). |
-| **Gate 5** | CLI LLD, Engine, CLI & E2E CI Verification (`VersionManager.Engine`, `VersionManager.Cli`) | **In Progress (`VersionManager_CLI_LLD.md`)** | Drafting `VersionManager_CLI_LLD.md` for review before implementing `VersionManager.Engine` and `VersionManager.Cli`; will verify generated Delphi (`dcc32`/`dcc64`) & Lazarus (`lazbuild`) targets. |
+| **Gate 5** | CLI DDD, Engine, CLI & E2E CI Verification (`VersionManager.Engine`, `VersionManager.Cli`) | **In Progress (`VersionManager_CLI_DDD.md` Approved)** | `VersionManager_CLI_DDD.md` approved; next: implement `VersionManager.Engine.pas` and `VersionManager.Cli.pas`, then verify generated Delphi (`dcc32`/`dcc64`) & Lazarus (`lazbuild`) targets. |
 
 ---
 
@@ -34,7 +34,7 @@
 | **Version Info Methods (`TVersionInfo`)** | **Approved.** `constructor Create` (local→UTC), `class function CreateUTC` (explicit UTC; avoids `dcc64` `W1029`), `SetVersion`, `SetVersionMajor`, `SetVersionMinor`, and monotonic `BumpVersion` (absorbing `TVersionBumpPolicy`). |
 | **Input Sanitization & Bounded File Reading** | **Approved.** Validate/sanitize CLI args (OS governs length), INI configs/version files, and parsed source/template files; reject oversized files exceeding `TMasterConfig.MaxFileSizeBytes` (default `DefaultMaxTextFileBytes = 16 MiB`). |
 | **Multi-Form / `{$R *.dfm}` Scanning** | **Deferred.** Skipped for v1 (`TUnitFileEntry` retains single-form pairing plus explicit `[Forms]` entries); revisit if multi-form unit scanning is needed later. |
-| **CLI Architecture (`VersionManager.Cli`)** | **Tentatively Approved.** Single Delphi CLI unit; proceed with dedicated `VersionManager_CLI_LLD.md` review before Gate 5 implementation. |
+| **CLI Architecture (`VersionManager.Cli`)** | **Approved.** `VersionManager.Cli` acts strictly as the CLI front-end/request factory; shared `TVersionManagerFactory` (class methods) lives in `VersionManager.Engine`. See `VersionManager_CLI_DDD.md`. |
 
 ---
 
