@@ -12,8 +12,7 @@ uses
   Xml.XMLDoc,
   Xml.xmldom,
   Xml.omnixmldom,
-  VersionManager.Types,
-  VersionManager.Config;
+  VersionManager.Types;
 
 type
   /// <summary>Ordered list of XML DOM node interfaces returned by query operations.</summary>
@@ -22,25 +21,32 @@ type
   /// <summary>Loads, validates, formats, and persists XML documents using pure-Pascal OmniXMLDom.</summary>
   TXmlDocumentIO = class
   private
-    class function CreateOmniDocument: IXMLDocument; static;
+    FMaxFileSizeBytes: Int64;
+    FPrettyPrint: Boolean;
+    function CreateOmniDocument: IXMLDocument;
   public
+    /// <summary>Selects pure-Pascal OmniXMLDom as the default DOM vendor before first use.</summary>
     class constructor Create;
+    /// <summary>Creates an XML document reader/writer configured with size limit and pretty-print options.</summary>
+    constructor Create(AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes;
+      APrettyPrint: Boolean = True); overload;
     /// <summary>Validates file existence/size and loads an XML file using OmniXMLDom.</summary>
-    class function LoadFromFile(const AFilePath: string;
-      AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes): IXMLDocument; static;
+    function LoadFromFile(const AFilePath: string): IXMLDocument;
     /// <summary>Parses XML text using OmniXMLDom, wrapping parse failures in EXmlTransformError.</summary>
-    class function LoadFromString(const AXml: string;
-      const ASourcePath: string = ''): IXMLDocument; static;
-    /// <summary>Serializes ADoc to UTF-8 XML text, optionally pretty-printed.</summary>
-    class function FormatXml(const ADoc: IXMLDocument;
-      APrettyPrint: Boolean = True): string; static;
+    function LoadFromString(const AXml: string;
+      const ASourcePath: string = ''): IXMLDocument;
+    /// <summary>Serializes ADoc to UTF-8 XML text respecting PrettyPrint.</summary>
+    function FormatXml(const ADoc: IXMLDocument): string;
     /// <summary>Writes ADoc to AFilePath as UTF-8 without BOM, creating parent directories if needed.</summary>
-    class procedure SaveToFile(const ADoc: IXMLDocument;
-      const AFilePath: string; APrettyPrint: Boolean = True); static;
+    procedure SaveToFile(const ADoc: IXMLDocument; const AFilePath: string);
+    /// <summary>Maximum file size in bytes allowed when loading XML files.</summary>
+    property MaxFileSizeBytes: Int64 read FMaxFileSizeBytes write FMaxFileSizeBytes;
+    /// <summary>Controls auto-indentation when serializing XML documents.</summary>
+    property PrettyPrint: Boolean read FPrettyPrint write FPrettyPrint;
   end;
 
-  /// <summary>Read-only XML DOM query operations.</summary>
-  TXmlNodeQuery = class
+  /// <summary>Stateless read-only XML DOM query helpers over IXMLNode.</summary>
+  TXmlNodeQuery = record
   private
     class procedure CollectElementsByTag(const AParent: IXMLNode;
       const ATagName: string; ARecursive: Boolean; AOutList: TXmlNodeList); static;
@@ -63,8 +69,8 @@ type
       const AAttrName: string; const ADefault: string = ''): string; static;
   end;
 
-  /// <summary>In-place XML DOM mutation operations.</summary>
-  TXmlNodeEditor = class
+  /// <summary>Stateless in-place XML DOM mutation helpers over IXMLNode.</summary>
+  TXmlNodeEditor = record
   public
     /// <summary>Finds or creates all elements along a '/'-delimited path under ARoot.</summary>
     class function EnsurePath(const ARoot: IXMLNode;
@@ -87,7 +93,15 @@ begin
   DefaultDOMVendor := sOmniXmlVendor;
 end;
 
-class function TXmlDocumentIO.CreateOmniDocument: IXMLDocument;
+constructor TXmlDocumentIO.Create(AMaxFileSizeBytes: Int64;
+  APrettyPrint: Boolean);
+begin
+  inherited Create;
+  FMaxFileSizeBytes := AMaxFileSizeBytes;
+  FPrettyPrint := APrettyPrint;
+end;
+
+function TXmlDocumentIO.CreateOmniDocument: IXMLDocument;
 var
   LDoc: TXMLDocument;
   LVendor: TDOMVendor;
@@ -103,20 +117,19 @@ begin
   Result := LDoc;
 end;
 
-class function TXmlDocumentIO.LoadFromFile(const AFilePath: string;
-  AMaxFileSizeBytes: Int64): IXMLDocument;
+function TXmlDocumentIO.LoadFromFile(const AFilePath: string): IXMLDocument;
 var
   LNormalizedPath: string;
   LContent: string;
 begin
   LNormalizedPath := TPathHelper.NormalizeHostPath(AFilePath, AFilePath);
-  TSanitizer.ValidateFileSize(LNormalizedPath, AMaxFileSizeBytes);
+  TSanitizer.ValidateFileSize(LNormalizedPath, FMaxFileSizeBytes);
 
   LContent := TFile.ReadAllText(LNormalizedPath, TEncoding.UTF8);
   Result := LoadFromString(LContent, LNormalizedPath);
 end;
 
-class function TXmlDocumentIO.LoadFromString(const AXml,
+function TXmlDocumentIO.LoadFromString(const AXml,
   ASourcePath: string): IXMLDocument;
 var
   LBytes: TBytes;
@@ -152,8 +165,7 @@ begin
   end;
 end;
 
-class function TXmlDocumentIO.FormatXml(const ADoc: IXMLDocument;
-  APrettyPrint: Boolean): string;
+function TXmlDocumentIO.FormatXml(const ADoc: IXMLDocument): string;
 var
   LStream: TBytesStream;
   LBytes: TBytes;
@@ -161,7 +173,7 @@ begin
   if ADoc = nil then
     raise EXmlTransformError.Create('Cannot serialize a nil XML document');
 
-  if APrettyPrint then
+  if FPrettyPrint then
   begin
     ADoc.Options := ADoc.Options + [doNodeAutoIndent];
     ADoc.NodeIndentStr := '  ';
@@ -183,8 +195,8 @@ begin
   end;
 end;
 
-class procedure TXmlDocumentIO.SaveToFile(const ADoc: IXMLDocument;
-  const AFilePath: string; APrettyPrint: Boolean);
+procedure TXmlDocumentIO.SaveToFile(const ADoc: IXMLDocument;
+  const AFilePath: string);
 var
   LNormalizedPath: string;
 begin
@@ -192,7 +204,7 @@ begin
   if LNormalizedPath = '' then
     raise EXmlTransformError.Create('Target XML file path cannot be empty');
 
-  TFileHelper.WriteUtf8NoBom(LNormalizedPath, FormatXml(ADoc, APrettyPrint));
+  TFileHelper.WriteUtf8NoBom(LNormalizedPath, FormatXml(ADoc));
 end;
 
 { TXmlNodeQuery }

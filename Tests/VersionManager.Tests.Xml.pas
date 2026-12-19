@@ -15,6 +15,7 @@ type
   TVersionManagerXmlTests = class
   private
     FTempDir: string;
+    FXmlIO: TXmlDocumentIO;
   public
     [Setup]
     procedure Setup;
@@ -46,10 +47,12 @@ begin
   if TDirectory.Exists(FTempDir) then
     TDirectory.Delete(FTempDir, True);
   TDirectory.CreateDirectory(FTempDir);
+  FXmlIO := TXmlDocumentIO.Create;
 end;
 
 procedure TVersionManagerXmlTests.TearDown;
 begin
+  FreeAndNil(FXmlIO);
   if (FTempDir <> '') and TDirectory.Exists(FTempDir) then
     TDirectory.Delete(FTempDir, True);
 end;
@@ -62,7 +65,7 @@ var
   LBytes: TBytes;
   LNode: IXMLNode;
 begin
-  LDoc := TXmlDocumentIO.LoadFromString(
+  LDoc := FXmlIO.LoadFromString(
     '<?xml version="1.0" encoding="UTF-8"?>' +
     '<Project><PropertyGroup><VerInfo_MajorVer>1</VerInfo_MajorVer></PropertyGroup></Project>',
     'inline.xml');
@@ -71,7 +74,7 @@ begin
   Assert.AreEqual('Project', LDoc.DocumentElement.NodeName);
 
   LOutPath := TPath.Combine(TPath.Combine(FTempDir, 'nested'), 'sample.dproj');
-  TXmlDocumentIO.SaveToFile(LDoc, LOutPath, True);
+  FXmlIO.SaveToFile(LDoc, LOutPath);
   Assert.IsTrue(TFile.Exists(LOutPath));
 
   // Verify output has no UTF-8 BOM (EF BB BF).
@@ -79,7 +82,7 @@ begin
   Assert.IsTrue(Length(LBytes) > 3);
   Assert.IsFalse((LBytes[0] = $EF) and (LBytes[1] = $BB) and (LBytes[2] = $BF));
 
-  LReloaded := TXmlDocumentIO.LoadFromFile(LOutPath);
+  LReloaded := FXmlIO.LoadFromFile(LOutPath);
   LNode := TXmlNodeQuery.FindByPath(LReloaded.DocumentElement, 'PropertyGroup/VerInfo_MajorVer');
   Assert.IsNotNull(LNode);
   Assert.AreEqual('1', LNode.Text);
@@ -90,6 +93,7 @@ var
   LOversizedPath: string;
   LBinaryPath: string;
   LMalformedPath: string;
+  LSmallIO: TXmlDocumentIO;
 begin
   LOversizedPath := TPath.Combine(FTempDir, 'large.xml');
   TFile.WriteAllText(LOversizedPath, '<Root>' + StringOfChar('X', 64) + '</Root>', TEncoding.UTF8);
@@ -103,35 +107,40 @@ begin
   Assert.WillRaise(
     procedure
     begin
-      TXmlDocumentIO.LoadFromFile(TPath.Combine(FTempDir, 'missing.xml'));
+      FXmlIO.LoadFromFile(TPath.Combine(FTempDir, 'missing.xml'));
     end,
     EConfigError);
+
+  LSmallIO := TXmlDocumentIO.Create(16);
+  try
+    Assert.WillRaise(
+      procedure
+      begin
+        LSmallIO.LoadFromFile(LOversizedPath);
+      end,
+      EConfigError);
+  finally
+    LSmallIO.Free;
+  end;
 
   Assert.WillRaise(
     procedure
     begin
-      TXmlDocumentIO.LoadFromFile(LOversizedPath, 16);
-    end,
-    EConfigError);
-
-  Assert.WillRaise(
-    procedure
-    begin
-      TXmlDocumentIO.LoadFromFile(LBinaryPath);
+      FXmlIO.LoadFromFile(LBinaryPath);
     end,
     EXmlTransformError);
 
   Assert.WillRaise(
     procedure
     begin
-      TXmlDocumentIO.LoadFromFile(LMalformedPath);
+      FXmlIO.LoadFromFile(LMalformedPath);
     end,
     EXmlTransformError);
 
   Assert.WillRaise(
     procedure
     begin
-      TXmlDocumentIO.LoadFromString('   ');
+      FXmlIO.LoadFromString('   ');
     end,
     EXmlTransformError);
 end;
@@ -142,7 +151,7 @@ var
   LFound: IXMLNode;
   LCreated: IXMLNode;
 begin
-  LDoc := TXmlDocumentIO.LoadFromString('<CONFIG><Package><Name Value="Pkg"/></Package></CONFIG>');
+  LDoc := FXmlIO.LoadFromString('<CONFIG><Package><Name Value="Pkg"/></Package></CONFIG>');
 
   LFound := TXmlNodeQuery.FindByPath(LDoc.DocumentElement, 'Package/Name');
   Assert.IsNotNull(LFound);
@@ -175,7 +184,7 @@ var
   LAll: TXmlNodeList;
   LDirect: TXmlNodeList;
 begin
-  LDoc := TXmlDocumentIO.LoadFromString(
+  LDoc := FXmlIO.LoadFromString(
     '<Project>' +
     '  <ItemGroup Label="Units">' +
     '    <DCCReference Include="A.pas"/>' +
@@ -215,7 +224,7 @@ var
   LGroup: IXMLNode;
   LRemaining: TXmlNodeList;
 begin
-  LDoc := TXmlDocumentIO.LoadFromString(
+  LDoc := FXmlIO.LoadFromString(
     '<Root>' +
     '  <Group Key="Old">' +
     '    <Keep/>' +
