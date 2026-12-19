@@ -17,39 +17,52 @@ type
   /// <summary>Loads master and per-target INI configuration files using UTF-8 TMemIniFile.</summary>
   TConfigRepository = class
   private
-    class function ReadSanitizedString(AIni: TCustomIniFile;
+    FMaxFileSizeBytes: Int64;
+    function ReadSanitizedString(AIni: TCustomIniFile;
       const AFilePath, ASection, AKey: string; const ADefault: string = '';
-      ARequired: Boolean = False): string; static;
-    class procedure ReadSemicolonList(AIni: TCustomIniFile;
-      const AFilePath, ASection, AKey: string; AOutList: TStrings); static;
-    class function ContainsIgnoreCase(AList: TStrings; const AValue: string): Boolean; static;
+      ARequired: Boolean = False): string;
+    procedure ReadSemicolonList(AIni: TCustomIniFile;
+      const AFilePath, ASection, AKey: string; AOutList: TStrings);
+    function ContainsIgnoreCase(AList: TStrings; const AValue: string): Boolean;
   public
-    class function ParseTargetKind(const AValue: string;
-      const AFilePath: string = ''): TTargetKind; static;
-    class function ParseToolchainKind(const AValue: string;
-      const AFilePath: string = ''): TToolchainKind; static;
-    class function ParsePackageType(const AValue: string;
-      const AFilePath: string = ''): TPackageType; static;
-    class function ParseBoolStrict(const AValue: string; ADefault: Boolean;
+    /// <summary>Creates a repository enforcing AMaxFileSizeBytes when reading INI files.</summary>
+    constructor Create(AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes);
+    /// <summary>Parses a target Kind string strictly, raising EConfigError on unsupported values.</summary>
+    function ParseTargetKind(const AValue: string;
+      const AFilePath: string = ''): TTargetKind;
+    /// <summary>Parses a Toolchain string strictly, raising EConfigError on unsupported values.</summary>
+    function ParseToolchainKind(const AValue: string;
+      const AFilePath: string = ''): TToolchainKind;
+    /// <summary>Parses a PackageType string strictly, raising EConfigError on unsupported values.</summary>
+    function ParsePackageType(const AValue: string;
+      const AFilePath: string = ''): TPackageType;
+    /// <summary>Parses a boolean INI value strictly, returning ADefault when empty.</summary>
+    function ParseBoolStrict(const AValue: string; ADefault: Boolean;
       const AFilePath: string = ''; const ASection: string = '';
-      const AKey: string = ''): Boolean; static;
+      const AKey: string = ''): Boolean;
     /// <summary>Loads master repository settings and [Scanner] exclusions from versionmanager.ini.</summary>
     function LoadMasterConfig(const AConfigPath: string;
-      const AWorkspaceOverride: string = '';
-      AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes): TMasterConfig;
+      const AWorkspaceOverride: string = ''): TMasterConfig;
     /// <summary>Loads a single per-target INI file into a TTargetConfig instance.</summary>
-    function LoadTargetConfig(const AFilePath: string;
-      AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes): TTargetConfig;
+    function LoadTargetConfig(const AFilePath: string): TTargetConfig;
     /// <summary>Recursively discovers *.ini files under ATargetsDir into a unique TTargetConfigMap.</summary>
-    function LoadTargetConfigs(const ATargetsDir: string; ATargetFilter: TStrings = nil;
-      AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes): TTargetConfigMap;
+    function LoadTargetConfigs(const ATargetsDir: string;
+      ATargetFilter: TStrings = nil): TTargetConfigMap;
+    /// <summary>Maximum file size in bytes allowed when loading INI configuration files.</summary>
+    property MaxFileSizeBytes: Int64 read FMaxFileSizeBytes write FMaxFileSizeBytes;
   end;
 
 implementation
 
 { TConfigRepository }
 
-class function TConfigRepository.ReadSanitizedString(AIni: TCustomIniFile;
+constructor TConfigRepository.Create(AMaxFileSizeBytes: Int64);
+begin
+  inherited Create;
+  FMaxFileSizeBytes := AMaxFileSizeBytes;
+end;
+
+function TConfigRepository.ReadSanitizedString(AIni: TCustomIniFile;
   const AFilePath, ASection, AKey, ADefault: string; ARequired: Boolean): string;
 var
   LRaw: string;
@@ -60,7 +73,7 @@ begin
     AFilePath, ASection, AKey, not ARequired);
 end;
 
-class procedure TConfigRepository.ReadSemicolonList(AIni: TCustomIniFile;
+procedure TConfigRepository.ReadSemicolonList(AIni: TCustomIniFile;
   const AFilePath, ASection, AKey: string; AOutList: TStrings);
 var
   LRaw: string;
@@ -69,7 +82,7 @@ begin
   TSanitizer.ParseSemicolonList(LRaw, AOutList, AFilePath, ASection, AKey);
 end;
 
-class function TConfigRepository.ContainsIgnoreCase(AList: TStrings;
+function TConfigRepository.ContainsIgnoreCase(AList: TStrings;
   const AValue: string): Boolean;
 var
   LItem: string;
@@ -85,7 +98,7 @@ begin
   Result := False;
 end;
 
-class function TConfigRepository.ParseTargetKind(const AValue, AFilePath: string): TTargetKind;
+function TConfigRepository.ParseTargetKind(const AValue, AFilePath: string): TTargetKind;
 var
   LNormalized: string;
 begin
@@ -110,7 +123,7 @@ begin
       AFilePath, 'Target', 'Kind');
 end;
 
-class function TConfigRepository.ParseToolchainKind(const AValue,
+function TConfigRepository.ParseToolchainKind(const AValue,
   AFilePath: string): TToolchainKind;
 var
   LNormalized: string;
@@ -128,7 +141,7 @@ begin
       AFilePath, 'Target', 'Toolchain');
 end;
 
-class function TConfigRepository.ParsePackageType(const AValue,
+function TConfigRepository.ParsePackageType(const AValue,
   AFilePath: string): TPackageType;
 var
   LNormalized: string;
@@ -148,7 +161,7 @@ begin
       AFilePath, 'Target', 'PackageType');
 end;
 
-class function TConfigRepository.ParseBoolStrict(const AValue: string; ADefault: Boolean;
+function TConfigRepository.ParseBoolStrict(const AValue: string; ADefault: Boolean;
   const AFilePath, ASection, AKey: string): Boolean;
 var
   LNormalized: string;
@@ -170,8 +183,8 @@ begin
       AFilePath, ASection, AKey);
 end;
 
-function TConfigRepository.LoadMasterConfig(const AConfigPath, AWorkspaceOverride: string;
-  AMaxFileSizeBytes: Int64): TMasterConfig;
+function TConfigRepository.LoadMasterConfig(const AConfigPath,
+  AWorkspaceOverride: string): TMasterConfig;
 var
   LNormalizedPath: string;
   LIni: TMemIniFile;
@@ -180,7 +193,7 @@ var
   LConfigWorkspace: string;
 begin
   LNormalizedPath := TPathHelper.NormalizeHostPath(AConfigPath, AConfigPath, 'CLI', 'config');
-  TSanitizer.ValidateFileSize(LNormalizedPath, AMaxFileSizeBytes);
+  TSanitizer.ValidateFileSize(LNormalizedPath, FMaxFileSizeBytes);
 
   Result := TMasterConfig.Create;
   LIni := nil;
@@ -198,7 +211,7 @@ begin
         Result.MaxFileSizeBytes := LParsedMaxSize;
       end
       else
-        Result.MaxFileSizeBytes := AMaxFileSizeBytes;
+        Result.MaxFileSizeBytes := FMaxFileSizeBytes;
 
       if Trim(AWorkspaceOverride) <> '' then
         Result.WorkspaceRoot := TPath.GetFullPath(
@@ -242,8 +255,7 @@ begin
   end;
 end;
 
-function TConfigRepository.LoadTargetConfig(const AFilePath: string;
-  AMaxFileSizeBytes: Int64): TTargetConfig;
+function TConfigRepository.LoadTargetConfig(const AFilePath: string): TTargetConfig;
 const
   CCompilerPrefix = 'Compiler.';
 var
@@ -258,7 +270,7 @@ var
   LCondConfig: TCompilerConditionConfig;
 begin
   LNormalizedPath := TPathHelper.NormalizeHostPath(AFilePath, AFilePath);
-  TSanitizer.ValidateFileSize(LNormalizedPath, AMaxFileSizeBytes);
+  TSanitizer.ValidateFileSize(LNormalizedPath, FMaxFileSizeBytes);
 
   Result := TTargetConfig.Create;
   LIni := nil;
@@ -338,7 +350,7 @@ begin
 end;
 
 function TConfigRepository.LoadTargetConfigs(const ATargetsDir: string;
-  ATargetFilter: TStrings; AMaxFileSizeBytes: Int64): TTargetConfigMap;
+  ATargetFilter: TStrings): TTargetConfigMap;
 var
   LNormalizedDir: string;
   LFiles: TStringDynArray;
@@ -368,7 +380,7 @@ begin
     try
       for LFile in LFiles do
       begin
-        LTarget := LoadTargetConfig(LFile, AMaxFileSizeBytes);
+        LTarget := LoadTargetConfig(LFile);
         try
           if LSeenNames.TryGetValue(LTarget.Name, LExistingFile) then
             raise EConfigError.Create(

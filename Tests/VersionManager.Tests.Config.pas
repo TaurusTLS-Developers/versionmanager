@@ -101,6 +101,7 @@ procedure TVersionManagerConfigTests.ConfigRepo_LoadMasterConfig_RejectsInvalidM
 var
   LConfigPath: string;
   LRepo: TConfigRepository;
+  LSmallRepo: TConfigRepository;
 begin
   LConfigPath := TPath.Combine(FTempDir, 'bad_size.ini');
   TFile.WriteAllText(LConfigPath,
@@ -109,6 +110,7 @@ begin
     TEncoding.UTF8);
 
   LRepo := TConfigRepository.Create;
+  LSmallRepo := TConfigRepository.Create(16);
   try
     Assert.WillRaise(
       procedure
@@ -119,7 +121,18 @@ begin
         LMaster.Free;
       end,
       EConfigError);
+
+    Assert.WillRaise(
+      procedure
+      var
+        LMaster: TMasterConfig;
+      begin
+        LMaster := LSmallRepo.LoadMasterConfig(LConfigPath);
+        LMaster.Free;
+      end,
+      EConfigError);
   finally
+    LSmallRepo.Free;
     LRepo.Free;
   end;
 end;
