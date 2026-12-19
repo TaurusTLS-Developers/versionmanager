@@ -15,12 +15,12 @@ All source files reside under `Source/` using exact PascalCase dotted filenames:
 
 | # | Proposed Unit / File | Responsibility |
 | :--- | :--- | :--- |
-| 1 | `VersionManager.Types.pas` | Enums (`TLogLevel`, `TTargetKind`, `TToolchainKind`, `TPackageType`, `TBumpKind`, `TCliAction`), `TVersionInfo` (with `Create`, `CreateUTC`, `SetVersion`, `SetVersionMajor`, `SetVersionMinor`, `BumpVersion`), `DefaultMaxTextFileBytes` (16 MiB), config/scan/engine DTOs (`TMasterConfig`, `TTargetConfig`, `TCompilerConditionConfig`, `TUnitFileEntry`, `TResolvedTargetFiles`, `TCliFileOverrides`, `TTransformContext`, `TEngineRequest`, `TEngineResult`), named generic collection aliases (`TCompilerConditionList`, `TTargetConfigMap`, `TUnitFileEntryList`), and domain exceptions (`EVersionManagerError`, `EConfigError`, `EXmlTransformError`, `EVersionFormatError`, `EScannerError`, `ETargetTransformError`). |
+| 1 | `VersionManager.Types.pas` | Enums (`TLogLevel`, `TTargetKind`, `TToolchainKind`, `TPackageType`, `TBumpKind`, `TCliAction`), `TVersionInfo` (with `Create`, `CreateUTC`, `SetVersion`, `SetVersionMajor`, `SetVersionMinor`, `BumpVersion`, `FormatUtcIso8601`), `DefaultMaxTextFileBytes` (16 MiB), stateless `record` helpers (`TSanitizer`, `TPathHelper` including `EnsureParentDirectory`, `TFileHelper` with `WriteUtf8NoBom`), config/scan/engine DTOs (`TMasterConfig`, `TTargetConfig`, `TCompilerConditionConfig`, `TUnitFileEntry`, `TResolvedTargetFiles`, `TCliFileOverrides`, `TTransformContext`, `TEngineRequest`, `TEngineResult`), named generic collection aliases (`TCompilerConditionList`, `TTargetConfigMap`, `TUnitFileEntryList`), `TMemBarrier`, and domain exceptions (`EVersionManagerError`, `EConfigError`, `EXmlTransformError`, `EVersionFormatError`, `EScannerError`, `ETargetTransformError`). |
 | 2 | `VersionManager.Logging.pas` | `TCustomLogger` abstract base class and concrete sinks (`TConsoleLogger`, `TFileLogger`, `TCompositeLogger`, `TNullLogger`). |
-| 3 | `VersionManager.Config.pas` | `TSanitizer` (single-pass Unicode control/format validation, semicolon list parsing, bounded file-size guard), `TPathHelper` (`NormalizeHostPath` accepting `/` and `\`, `ResolvePath`, `FormatTargetPath` for toolchain-specific separators, and `EnsureParentDirectory`), `TFileHelper` (`WriteUtf8NoBom`), and concrete `TConfigRepository` (`TMemIniFile` UTF-8) loading `versionmanager.ini` and `targets/*.ini`. |
-| 4 | `VersionManager.Version.pas` | Concrete `TVersionStore` (`version.ini`, UTC ISO-8601 via `System.DateUtils`), `TVersionIncludeWriter` (`.inc`), and `TVersionCompatWriter` (read-only `version.txt`), delegating bump/mutation logic to `TVersionInfo`. |
+| 3 | `VersionManager.Config.pas` | Stateful `TConfigRepository` (`Create(AMaxFileSizeBytes)`, `LoadMasterConfig`, `LoadTargetConfig`, `LoadTargetConfigs`) loading `versionmanager.ini` and `targets/*.ini` via `TMemIniFile` (UTF-8), reusing `TSanitizer` and `TPathHelper` from `VersionManager.Types`. |
+| 4 | `VersionManager.Version.pas` | Stateful `TVersionStore` (`Create(AFilePath, AMaxFileSizeBytes)`, `Load`, `Save`), `TVersionIncludeWriter` (`Create(ATemplatePath, AMaxFileSizeBytes)`, `Write`), and `TVersionCompatWriter` (`Create(AFilePath)`, `Write`), reusing `TVersionInfo.FormatUtcIso8601`, `TSanitizer`, `TPathHelper`, and `TFileHelper` from `VersionManager.Types`. |
 | 5 | `VersionManager.Scanner.pas` | Stateful `TGlobMatcher` (pre-compiled segment-aware `*`/`?`/`**` glob pattern), `TGlobMatcherList`, `TGlobFilter` (owned include/exclude matchers), and stateful `TSourceScanner` (`Create(AMaster)`, cached workspace file index with `Refresh`, `ResolveFiles(ATarget, ACliOverrides)` pruning `ExcludedDirs`, pairing forms, detecting designtime `Register` procedures, and separating `Delphi.*`/`Lazarus.*` resources). |
-| 6 | `VersionManager.Xml.pas` | `TXmlNodeList`, `TXmlDocumentIO` (public `class constructor Create` setting `DefaultDOMVendor := sOmniXmlVendor`, loading, formatting, and UTF-8 no-BOM saving via `TFileHelper`), `TXmlNodeQuery` (read-only path/attribute/tag lookups), and `TXmlNodeEditor` (in-place DOM mutations) operating directly on `Xml.XMLIntf.IXMLDocument` / `IXMLNode`. |
+| 6 | `VersionManager.Xml.pas` | `TXmlNodeList`, stateful `TXmlDocumentIO` (`public class constructor Create` setting `DefaultDOMVendor := sOmniXmlVendor`, `Create(AMaxFileSizeBytes, APrettyPrint)`, `LoadFromFile`, `LoadFromString`, `FormatXml`, `SaveToFile` via `TFileHelper`), and stateless `record` helpers `TXmlNodeQuery` (read-only path/attribute/tag lookups) and `TXmlNodeEditor` (in-place DOM mutations) operating directly on `Xml.XMLIntf.IXMLDocument` / `IXMLNode`. |
 | 7 | `VersionManager.Targets.pas` | `TCustomTargetTransformer` abstract base class, `TXmlTargetTransformerBase`, and `TTransformerRegistry` owning registered transformers. |
 | 8 | `VersionManager.Targets.Delphi.pas` | Concrete Delphi-toolchain transformers: `TDprojTransformer`, `TGroupProjTransformer`, `TDpkTransformer`, `TDspecTransformer`. |
 | 9 | `VersionManager.Targets.Lazarus.pas` | Concrete Lazarus-toolchain transformers: `TLpkTransformer`, `TLpiTransformer`. |
@@ -61,18 +61,23 @@ classDiagram
     TCustomLogger <|-- TNullLogger
 
     class TConfigRepository {
-        +LoadMasterConfig(APath: string): TMasterConfig
+        +Create(AMaxFileSizeBytes: Int64)
+        +LoadMasterConfig(APath: string; AWorkspaceOverride: string): TMasterConfig
+        +LoadTargetConfig(APath: string): TTargetConfig
         +LoadTargetConfigs(AConfigDir: string; ATargetFilter: TStrings): TTargetConfigMap
     }
     class TVersionStore {
-        +Load(APath: string): TVersionInfo
-        +Save(APath: string; AVersion: TVersionInfo)
+        +Create(AFilePath: string; AMaxFileSizeBytes: Int64)
+        +Load(): TVersionInfo
+        +Save(AVersion: TVersionInfo)
     }
     class TVersionIncludeWriter {
-        +WriteInclude(APath: string; ATemplatePath: string; AVersion: TVersionInfo)
+        +Create(ATemplatePath: string; AMaxFileSizeBytes: Int64)
+        +Write(AOutputPath: string; AVersion: TVersionInfo)
     }
     class TVersionCompatWriter {
-        +WriteCompatTxt(APath: string; AVersion: TVersionInfo)
+        +Create(AFilePath: string)
+        +Write(AVersion: TVersionInfo)
     }
     class TGlobMatcher {
         +Create(APattern: string)
@@ -90,18 +95,21 @@ classDiagram
         +ResolveFiles(ATarget: TTargetConfig; ACliOverrides: TCliFileOverrides): TResolvedTargetFiles
     }
     class TXmlDocumentIO {
-        +LoadFromFile(APath: string): IXMLDocument$
-        +LoadFromString(AXml: string): IXMLDocument$
-        +FormatXml(ADoc: IXMLDocument; APrettyPrint: Boolean): string$
-        +SaveToFile(ADoc: IXMLDocument; APath: string; APrettyPrint: Boolean)$
+        +Create(AMaxFileSizeBytes: Int64; APrettyPrint: Boolean)
+        +LoadFromFile(APath: string): IXMLDocument
+        +LoadFromString(AXml: string; ASourcePath: string): IXMLDocument
+        +FormatXml(ADoc: IXMLDocument): string
+        +SaveToFile(ADoc: IXMLDocument; APath: string)
     }
     class TXmlNodeQuery {
+        <<record>>
         +FindByPath(ARoot: IXMLNode; AXmlPath: string): IXMLNode$
         +FindByAttribute(ARoot: IXMLNode; ATagName, AAttrName, AAttrVal: string): IXMLNode$
         +FindAllByTag(ARoot: IXMLNode; ATagName: string): TXmlNodeList$
         +GetAttribute(ANode: IXMLNode; AAttrName: string): string$
     }
     class TXmlNodeEditor {
+        <<record>>
         +EnsurePath(ARoot: IXMLNode; AXmlPath: string): IXMLNode$
         +SetAttribute(ANode: IXMLNode; AAttrName, AValue: string)$
         +RemoveChildElements(AParent: IXMLNode; ATagName: string)$
