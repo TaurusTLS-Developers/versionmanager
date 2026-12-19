@@ -12,7 +12,7 @@
 | :--- | :--- | :--- | :--- |
 | **Gate 1** | Architecture & High-Level Design (`VersionManager_HLD.md`) | **Approved** | HLD approved on 2026-12-17; living detailed design in `VersionManager_DDD.md` updated with `LastChange` UTC ISO-8601 key in `version.ini`. |
 | **Gate 2** | Core Types, Exceptions & Logging (`VersionManager.Types`, `VersionManager.Logging`) | **Approved** | Committed & signed on `refactor/full_review` (`VersionManager.Types`, `VersionManager.Logging`, DUnitX 2.0.1 tests). |
-| **Gate 3** | Config, Versioning, Scanner & XML (`VersionManager.Config`, `Version`, `Scanner`, `Xml`) | **In Progress (`VersionManager.Config.pas` Tentatively Approved & Committed)** | Committed `TSanitizer`, `TPathHelper` & `TConfigRepository` (`VersionManager.Config.pas`) with DUnitX tests (`48/48` passing on Win32/Win64, 0 leaks, 0 warnings). Next: `VersionManager.Version.pas`. |
+| **Gate 3** | Config, Versioning, Scanner & XML (`VersionManager.Config`, `Version`, `Scanner`, `Xml`) | **In Progress (`VersionManager.Version.pas` Tentatively Approved & Committed)** | Committed `VersionManager.Config.pas` and `VersionManager.Version.pas` (`TVersionStore`, `TVersionCompatWriter`, `TVersionIncludeWriter`) with DUnitX tests (`53/53` passing on Win32/Win64, 0 leaks, 0 warnings). Next: `VersionManager.Xml.pas`. |
 | **Gate 4** | Target Transformers & XML Templates (`VersionManager.Targets*`) | **Pending** | `.dproj`, `.groupproj`, `.dpk`, `.lpk`, `.lpi`, `.dspec`. |
 | **Gate 5** | CLI LLD, Engine, CLI & E2E CI Verification (`VersionManager.Engine`, `VersionManager.Cli`) | **Pending** | Requires `VersionManager_CLI_LLD.md` review; verifies generated Delphi (`dcc32`/`dcc64`) & Lazarus (`lazbuild`) targets. |
 
