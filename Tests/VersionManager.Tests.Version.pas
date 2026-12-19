@@ -36,10 +36,10 @@ type
     procedure VersionStore_Load_RejectsOutOfRangeOrMissingKeysAndOversizedFile;
 
     [Test]
-    procedure VersionCompatWriter_WriteCompatTxt_CreatesReadOnlyFileAndOverwritesExisting;
+    procedure VersionCompatWriter_Write_CreatesReadOnlyFileAndOverwritesExisting;
 
     [Test]
-    procedure VersionIncludeWriter_WriteInclude_ReplacesAllPlaceholdersAndRejectsBinaryTemplate;
+    procedure VersionIncludeWriter_Write_ReplacesAllPlaceholdersAndRejectsBinaryTemplate;
   end;
 
 implementation
@@ -109,22 +109,22 @@ begin
   LOriginal := TVersionInfo.CreateUTC('TaurusTLS', 1, 2, 3, 456,
     EncodeDateTime(2026, 12, 3, 18, 23, 43, 0));
 
-  LStore := TVersionStore.Create;
+  LStore := TVersionStore.Create(LPath);
   try
-    LStore.Save(LPath, LOriginal);
+    LStore.Save(LOriginal);
     Assert.IsTrue(TFile.Exists(LPath));
 
     LRaw := TFile.ReadAllText(LPath, TEncoding.UTF8);
     Assert.IsTrue(LRaw.Contains('LastChange=2026-12-03T18:23:43Z'));
 
-    LLoaded := LStore.Load(LPath);
+    LLoaded := LStore.Load;
     Assert.AreEqual('TaurusTLS', LLoaded.Product);
     Assert.AreEqual<Integer>(1, LLoaded.Major);
     Assert.AreEqual<Integer>(2, LLoaded.Minor);
     Assert.AreEqual<Integer>(3, LLoaded.Release);
     Assert.AreEqual<Integer>(456, LLoaded.Build);
     Assert.AreEqual('2026-12-03T18:23:43Z',
-      TVersionStore.FormatUtcIso8601(LLoaded.LastChangeUtc));
+      TVersionInfo.FormatUtcIso8601(LLoaded.LastChangeUtc));
   finally
     LStore.Free;
   end;
@@ -132,43 +132,48 @@ end;
 
 procedure TVersionManagerVersionTests.VersionStore_ParseUtcIso8601_ConvertsOffsetsAndRejectsNaiveOrInvalid;
 var
+  LStore: TVersionStore;
   LParsedZ: TDateTime;
   LParsedOffset: TDateTime;
 begin
-  LParsedZ := TVersionStore.ParseUtcIso8601('2026-12-03T18:23:43Z', 'version.ini');
-  Assert.AreEqual('2026-12-03T18:23:43Z', TVersionStore.FormatUtcIso8601(LParsedZ));
+  LStore := TVersionStore.Create(TPath.Combine(FTempDir, 'version.ini'));
+  try
+    LParsedZ := LStore.ParseUtcIso8601('2026-12-03T18:23:43Z');
+    Assert.AreEqual('2026-12-03T18:23:43Z', TVersionInfo.FormatUtcIso8601(LParsedZ));
 
-  LParsedOffset := TVersionStore.ParseUtcIso8601('2026-12-03T20:23:43+02:00', 'version.ini');
-  Assert.AreEqual('2026-12-03T18:23:43Z', TVersionStore.FormatUtcIso8601(LParsedOffset));
+    LParsedOffset := LStore.ParseUtcIso8601('2026-12-03T20:23:43+02:00');
+    Assert.AreEqual('2026-12-03T18:23:43Z', TVersionInfo.FormatUtcIso8601(LParsedOffset));
 
-  // Reject naive timestamp missing explicit timezone
-  Assert.WillRaise(
-    procedure
-    begin
-      TVersionStore.ParseUtcIso8601('2026-12-03T18:23:43', 'version.ini');
-    end,
-    EVersionFormatError);
+    // Reject naive timestamp missing explicit timezone
+    Assert.WillRaise(
+      procedure
+      begin
+        LStore.ParseUtcIso8601('2026-12-03T18:23:43');
+      end,
+      EVersionFormatError);
 
-  // Reject date-only value
-  Assert.WillRaise(
-    procedure
-    begin
-      TVersionStore.ParseUtcIso8601('2026-12-03', 'version.ini');
-    end,
-    EVersionFormatError);
+    // Reject date-only value
+    Assert.WillRaise(
+      procedure
+      begin
+        LStore.ParseUtcIso8601('2026-12-03');
+      end,
+      EVersionFormatError);
 
-  // Reject malformed timestamp
-  Assert.WillRaise(
-    procedure
-    begin
-      TVersionStore.ParseUtcIso8601('not-a-dateZ', 'version.ini');
-    end,
-    EVersionFormatError);
+    // Reject malformed timestamp
+    Assert.WillRaise(
+      procedure
+      begin
+        LStore.ParseUtcIso8601('not-a-dateZ');
+      end,
+      EVersionFormatError);
+  finally
+    LStore.Free;
+  end;
 end;
 
 procedure TVersionManagerVersionTests.VersionStore_Load_RejectsOutOfRangeOrMissingKeysAndOversizedFile;
 var
-  LStore: TVersionStore;
   LOverflowPath: string;
   LMissingKeyPath: string;
   LMissingSectionPath: string;
@@ -204,41 +209,64 @@ begin
   LOversizedPath := TPath.Combine(FTempDir, 'oversized.ini');
   TFile.WriteAllText(LOversizedPath, StringOfChar('A', 64), TEncoding.UTF8);
 
-  LStore := TVersionStore.Create;
-  try
-    Assert.WillRaise(
-      procedure
-      begin
-        LStore.Load(LOverflowPath);
-      end,
-      EVersionFormatError);
+  Assert.WillRaise(
+    procedure
+    var
+      LStore: TVersionStore;
+    begin
+      LStore := TVersionStore.Create(LOverflowPath);
+      try
+        LStore.Load;
+      finally
+        LStore.Free;
+      end;
+    end,
+    EVersionFormatError);
 
-    Assert.WillRaise(
-      procedure
-      begin
-        LStore.Load(LMissingKeyPath);
-      end,
-      EVersionFormatError);
+  Assert.WillRaise(
+    procedure
+    var
+      LStore: TVersionStore;
+    begin
+      LStore := TVersionStore.Create(LMissingKeyPath);
+      try
+        LStore.Load;
+      finally
+        LStore.Free;
+      end;
+    end,
+    EVersionFormatError);
 
-    Assert.WillRaise(
-      procedure
-      begin
-        LStore.Load(LMissingSectionPath);
-      end,
-      EVersionFormatError);
+  Assert.WillRaise(
+    procedure
+    var
+      LStore: TVersionStore;
+    begin
+      LStore := TVersionStore.Create(LMissingSectionPath);
+      try
+        LStore.Load;
+      finally
+        LStore.Free;
+      end;
+    end,
+    EVersionFormatError);
 
-    Assert.WillRaise(
-      procedure
-      begin
-        LStore.Load(LOversizedPath, 16);
-      end,
-      EConfigError);
-  finally
-    LStore.Free;
-  end;
+  Assert.WillRaise(
+    procedure
+    var
+      LStore: TVersionStore;
+    begin
+      LStore := TVersionStore.Create(LOversizedPath, 16);
+      try
+        LStore.Load;
+      finally
+        LStore.Free;
+      end;
+    end,
+    EConfigError);
 end;
 
-procedure TVersionManagerVersionTests.VersionCompatWriter_WriteCompatTxt_CreatesReadOnlyFileAndOverwritesExisting;
+procedure TVersionManagerVersionTests.VersionCompatWriter_Write_CreatesReadOnlyFileAndOverwritesExisting;
 var
   LPath: string;
   LWriter: TVersionCompatWriter;
@@ -252,9 +280,9 @@ begin
   LV2 := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, 62,
     EncodeDateTime(2026, 12, 18, 10, 0, 0, 0));
 
-  LWriter := TVersionCompatWriter.Create;
+  LWriter := TVersionCompatWriter.Create(LPath);
   try
-    LWriter.WriteCompatTxt(LPath, LV1);
+    LWriter.Write(LV1);
     Assert.IsTrue(TFile.Exists(LPath));
     Assert.IsTrue(IsFileReadOnly(LPath));
 
@@ -266,7 +294,7 @@ begin
       LContent);
 
     // Overwrite previously read-only file and confirm read-only is restored
-    LWriter.WriteCompatTxt(LPath, LV2);
+    LWriter.Write(LV2);
     Assert.IsTrue(IsFileReadOnly(LPath));
 
     LContent := TFile.ReadAllText(LPath, TEncoding.UTF8);
@@ -280,12 +308,13 @@ begin
   end;
 end;
 
-procedure TVersionManagerVersionTests.VersionIncludeWriter_WriteInclude_ReplacesAllPlaceholdersAndRejectsBinaryTemplate;
+procedure TVersionManagerVersionTests.VersionIncludeWriter_Write_ReplacesAllPlaceholdersAndRejectsBinaryTemplate;
 var
   LTplPath: string;
   LOutPath: string;
   LBinTplPath: string;
   LWriter: TVersionIncludeWriter;
+  LBinWriter: TVersionIncludeWriter;
   LVersion: TVersionInfo;
   LActual: string;
   LBinBytes: TBytes;
@@ -311,9 +340,10 @@ begin
   LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 2, 3, 45,
     EncodeDateTime(2026, 12, 18, 9, 30, 15, 0));
 
-  LWriter := TVersionIncludeWriter.Create;
+  LWriter := TVersionIncludeWriter.Create(LTplPath);
+  LBinWriter := TVersionIncludeWriter.Create(LBinTplPath);
   try
-    LWriter.WriteInclude(LOutPath, LTplPath, LVersion);
+    LWriter.Write(LOutPath, LVersion);
     Assert.IsTrue(TFile.Exists(LOutPath));
 
     LActual := TFile.ReadAllText(LOutPath, TEncoding.UTF8);
@@ -331,10 +361,11 @@ begin
     Assert.WillRaise(
       procedure
       begin
-        LWriter.WriteInclude(LOutPath, LBinTplPath, LVersion);
+        LBinWriter.Write(LOutPath, LVersion);
       end,
       EVersionFormatError);
   finally
+    LBinWriter.Free;
     LWriter.Free;
   end;
 end;

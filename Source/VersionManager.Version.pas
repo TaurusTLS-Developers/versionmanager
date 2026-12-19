@@ -8,48 +8,63 @@ uses
   System.IOUtils,
   System.IniFiles,
   System.DateUtils,
-  VersionManager.Types,
-  VersionManager.Config;
+  VersionManager.Types;
 
 type
-  /// <summary>Reads and writes the authoritative version.ini file with UTC ISO-8601 LastChange timestamps.</summary>
+  /// <summary>Reads and writes an authoritative version.ini file with UTC ISO-8601 LastChange timestamps.</summary>
   TVersionStore = class
   private
-    class function HasExplicitTimezone(const AValue: string): Boolean; static;
-    class function SanitizeVersionField(const AValue, AContext, AFilePath,
-      AKey: string): string; static;
+    FFilePath: string;
+    FMaxFileSizeBytes: Int64;
+    function HasExplicitTimezone(const AValue: string): Boolean;
+    function SanitizeVersionField(const AValue, AContext, AKey: string): string;
   public
-    /// <summary>Formats a UTC TDateTime as ISO-8601 (YYYY-MM-DDTHH:NN:SSZ) independent of locale settings.</summary>
-    class function FormatUtcIso8601(AUtcDateTime: TDateTime): string; static;
+    /// <summary>Creates a store bound to AFilePath with bounded read limit AMaxFileSizeBytes.</summary>
+    constructor Create(const AFilePath: string;
+      AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes);
     /// <summary>Parses an ISO-8601 timestamp requiring an explicit timezone ('Z' or +/-offset) and converts to UTC.</summary>
-    class function ParseUtcIso8601(const AValue: string;
-      const AFilePath: string = ''): TDateTime; static;
+    function ParseUtcIso8601(const AValue: string): TDateTime;
     /// <summary>Parses a non-negative integer strictly within 0..High(Word).</summary>
-    class function ParseWordStrict(const AValue, AKeyName: string;
-      const AFilePath: string = ''): Word; static;
-    /// <summary>Loads [Version] metadata from AFilePath after validating existence and bounded file size.</summary>
-    function Load(const AFilePath: string;
-      AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes): TVersionInfo;
-    /// <summary>Writes deterministic UTF-8 (no BOM) [Version] metadata to AFilePath.</summary>
-    procedure Save(const AFilePath: string; const AVersion: TVersionInfo);
+    function ParseWordStrict(const AValue, AKeyName: string): Word;
+    /// <summary>Loads [Version] metadata from FilePath after validating existence and bounded file size.</summary>
+    function Load: TVersionInfo;
+    /// <summary>Writes deterministic UTF-8 (no BOM) [Version] metadata to FilePath via TMemIniFile.</summary>
+    procedure Save(const AVersion: TVersionInfo);
+    /// <summary>Normalized path to the managed version.ini file.</summary>
+    property FilePath: string read FFilePath;
+    /// <summary>Maximum file size in bytes allowed when loading version.ini.</summary>
+    property MaxFileSizeBytes: Int64 read FMaxFileSizeBytes write FMaxFileSizeBytes;
   end;
 
-  /// <summary>Emits the optional read-only version.txt compatibility file.</summary>
+  /// <summary>Emits an optional read-only version.txt compatibility file.</summary>
   TVersionCompatWriter = class
   private
-    class procedure SetFileReadOnly(const AFilePath: string; AReadOnly: Boolean); static;
+    FFilePath: string;
+    procedure SetFileReadOnly(AReadOnly: Boolean);
   public
-    /// <summary>Writes header comment, product version line, and UTC ISO-8601 timestamp, marking the file read-only.</summary>
-    procedure WriteCompatTxt(const AFilePath: string; const AVersion: TVersionInfo);
+    /// <summary>Creates a writer targeting AFilePath.</summary>
+    constructor Create(const AFilePath: string);
+    /// <summary>Writes header comment, product version line, and UTC ISO-8601 timestamp, marking FilePath read-only.</summary>
+    procedure Write(const AVersion: TVersionInfo);
+    /// <summary>Normalized path to the generated compatibility version.txt file.</summary>
+    property FilePath: string read FFilePath;
   end;
 
-  /// <summary>Generates a Pascal version include (.inc) file from a text template with placeholder expansion.</summary>
+  /// <summary>Generates Pascal version include (.inc) files from a bound text template.</summary>
   TVersionIncludeWriter = class
+  private
+    FTemplatePath: string;
+    FMaxFileSizeBytes: Int64;
   public
-    /// <summary>Validates template size/content and expands version placeholders into UTF-8 (no BOM) AOutputPath.</summary>
-    procedure WriteInclude(const AOutputPath, ATemplatePath: string;
-      const AVersion: TVersionInfo;
+    /// <summary>Creates an include writer bound to ATemplatePath and read limit AMaxFileSizeBytes.</summary>
+    constructor Create(const ATemplatePath: string;
       AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes);
+    /// <summary>Validates template size/content and expands version placeholders into UTF-8 (no BOM) AOutputPath.</summary>
+    procedure Write(const AOutputPath: string; const AVersion: TVersionInfo);
+    /// <summary>Normalized path to the source include template file.</summary>
+    property TemplatePath: string read FTemplatePath;
+    /// <summary>Maximum template file size in bytes allowed when reading TemplatePath.</summary>
+    property MaxFileSizeBytes: Int64 read FMaxFileSizeBytes write FMaxFileSizeBytes;
   end;
 
 implementation
@@ -61,9 +76,29 @@ const
     '%s: %s' + sLineBreak +
     '%s' + sLineBreak;
 
+function SanitizeProduct(const AProduct, AFilePath: string): string;
+begin
+  try
+    Result := TSanitizer.SanitizeText(AProduct, 'Version Product', AFilePath,
+      CVersionSection, 'Product', False);
+  except
+    on E: EConfigError do
+      raise EVersionFormatError.Create(E.Message, AFilePath);
+  end;
+end;
+
 { TVersionStore }
 
-class function TVersionStore.HasExplicitTimezone(const AValue: string): Boolean;
+constructor TVersionStore.Create(const AFilePath: string;
+  AMaxFileSizeBytes: Int64);
+begin
+  inherited Create;
+  FFilePath := TPathHelper.NormalizeHostPath(AFilePath, AFilePath,
+    CVersionSection, '');
+  FMaxFileSizeBytes := AMaxFileSizeBytes;
+end;
+
+function TVersionStore.HasExplicitTimezone(const AValue: string): Boolean;
 var
   LTPos: Integer;
   I: Integer;
@@ -91,65 +126,55 @@ begin
   Result := False;
 end;
 
-class function TVersionStore.SanitizeVersionField(const AValue, AContext,
-  AFilePath, AKey: string): string;
+function TVersionStore.SanitizeVersionField(const AValue, AContext,
+  AKey: string): string;
 begin
   try
-    Result := TSanitizer.SanitizeText(AValue, AContext, AFilePath,
+    Result := TSanitizer.SanitizeText(AValue, AContext, FFilePath,
       CVersionSection, AKey, False);
   except
     on E: EConfigError do
-      raise EVersionFormatError.Create(E.Message, AFilePath);
+      raise EVersionFormatError.Create(E.Message, FFilePath);
   end;
 end;
 
-class function TVersionStore.FormatUtcIso8601(AUtcDateTime: TDateTime): string;
-begin
-  // Quoted literal separators guarantee locale-independent ISO-8601 UTC output.
-  Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', AUtcDateTime);
-end;
-
-class function TVersionStore.ParseUtcIso8601(const AValue,
-  AFilePath: string): TDateTime;
+function TVersionStore.ParseUtcIso8601(const AValue: string): TDateTime;
 var
   LClean: string;
 begin
-  LClean := SanitizeVersionField(AValue, 'Version LastChange', AFilePath, 'LastChange');
+  LClean := SanitizeVersionField(AValue, 'Version LastChange', 'LastChange');
 
   if not HasExplicitTimezone(LClean) then
     raise EVersionFormatError.Create(
       Format('Version LastChange "%s" must use ISO-8601 format with an explicit timezone (e.g. Z or +00:00)',
         [LClean]),
-      AFilePath);
+      FFilePath);
 
   if not TryISO8601ToDate(LClean, Result, True) then
     raise EVersionFormatError.Create(
       Format('Invalid ISO-8601 LastChange timestamp "%s"', [LClean]),
-      AFilePath);
+      FFilePath);
 end;
 
-class function TVersionStore.ParseWordStrict(const AValue, AKeyName,
-  AFilePath: string): Word;
+function TVersionStore.ParseWordStrict(const AValue, AKeyName: string): Word;
 var
   LClean: string;
   LParsed: Integer;
 begin
   LClean := SanitizeVersionField(AValue,
-    Format('Version %s', [AKeyName]), AFilePath, AKeyName);
+    Format('Version %s', [AKeyName]), AKeyName);
 
   if (not TryStrToInt(LClean, LParsed)) or (LParsed < 0) or (LParsed > High(Word)) then
     raise EVersionFormatError.Create(
       Format('Version %s value "%s" must be an integer between 0 and %d',
         [AKeyName, LClean, High(Word)]),
-      AFilePath);
+      FFilePath);
 
   Result := Word(LParsed);
 end;
 
-function TVersionStore.Load(const AFilePath: string;
-  AMaxFileSizeBytes: Int64): TVersionInfo;
+function TVersionStore.Load: TVersionInfo;
 var
-  LNormalizedPath: string;
   LIni: TMemIniFile;
   LProduct: string;
   LMajor: Word;
@@ -158,31 +183,29 @@ var
   LBuild: Word;
   LLastChange: TDateTime;
 begin
-  LNormalizedPath := TPathHelper.NormalizeHostPath(AFilePath, AFilePath,
-    CVersionSection, '');
-  TSanitizer.ValidateFileSize(LNormalizedPath, AMaxFileSizeBytes);
+  TSanitizer.ValidateFileSize(FFilePath, FMaxFileSizeBytes);
 
-  LIni := TMemIniFile.Create(LNormalizedPath, TEncoding.UTF8);
+  LIni := TMemIniFile.Create(FFilePath, TEncoding.UTF8);
   try
     if not LIni.SectionExists(CVersionSection) then
       raise EVersionFormatError.Create(
         Format('Missing [%s] section in version file "%s"',
-          [CVersionSection, LNormalizedPath]),
-        LNormalizedPath);
+          [CVersionSection, FFilePath]),
+        FFilePath);
 
     LProduct := SanitizeVersionField(
       LIni.ReadString(CVersionSection, 'Product', ''),
-      'Version Product', LNormalizedPath, 'Product');
+      'Version Product', 'Product');
     LMajor := ParseWordStrict(
-      LIni.ReadString(CVersionSection, 'Major', ''), 'Major', LNormalizedPath);
+      LIni.ReadString(CVersionSection, 'Major', ''), 'Major');
     LMinor := ParseWordStrict(
-      LIni.ReadString(CVersionSection, 'Minor', ''), 'Minor', LNormalizedPath);
+      LIni.ReadString(CVersionSection, 'Minor', ''), 'Minor');
     LRelease := ParseWordStrict(
-      LIni.ReadString(CVersionSection, 'Release', ''), 'Release', LNormalizedPath);
+      LIni.ReadString(CVersionSection, 'Release', ''), 'Release');
     LBuild := ParseWordStrict(
-      LIni.ReadString(CVersionSection, 'Build', ''), 'Build', LNormalizedPath);
+      LIni.ReadString(CVersionSection, 'Build', ''), 'Build');
     LLastChange := ParseUtcIso8601(
-      LIni.ReadString(CVersionSection, 'LastChange', ''), LNormalizedPath);
+      LIni.ReadString(CVersionSection, 'LastChange', ''));
 
     Result := TVersionInfo.CreateUTC(LProduct, LMajor, LMinor, LRelease, LBuild,
       LLastChange);
@@ -191,24 +214,18 @@ begin
   end;
 end;
 
-procedure TVersionStore.Save(const AFilePath: string;
-  const AVersion: TVersionInfo);
+procedure TVersionStore.Save(const AVersion: TVersionInfo);
 var
-  LNormalizedPath: string;
   LProduct: string;
   LUtf8NoBom: TEncoding;
   LIni: TMemIniFile;
 begin
-  LNormalizedPath := TPathHelper.NormalizeHostPath(AFilePath, AFilePath,
-    CVersionSection, '');
-  LProduct := SanitizeVersionField(AVersion.Product, 'Version Product',
-    LNormalizedPath, 'Product');
-
-  TPathHelper.EnsureParentDirectory(LNormalizedPath);
+  LProduct := SanitizeVersionField(AVersion.Product, 'Version Product', 'Product');
+  TPathHelper.EnsureParentDirectory(FFilePath);
 
   LUtf8NoBom := TUTF8Encoding.Create(False);
   try
-    LIni := TMemIniFile.Create(LNormalizedPath, LUtf8NoBom);
+    LIni := TMemIniFile.Create(FFilePath, LUtf8NoBom);
     try
       LIni.WriteString(CVersionSection, 'Product', LProduct);
       LIni.WriteInteger(CVersionSection, 'Major', AVersion.Major);
@@ -216,7 +233,7 @@ begin
       LIni.WriteInteger(CVersionSection, 'Release', AVersion.Release);
       LIni.WriteInteger(CVersionSection, 'Build', AVersion.Build);
       LIni.WriteString(CVersionSection, 'LastChange',
-        FormatUtcIso8601(AVersion.LastChangeUtc));
+        TVersionInfo.FormatUtcIso8601(AVersion.LastChangeUtc));
       LIni.UpdateFile;
     finally
       LIni.Free;
@@ -228,13 +245,18 @@ end;
 
 { TVersionCompatWriter }
 
-class procedure TVersionCompatWriter.SetFileReadOnly(const AFilePath: string;
-  AReadOnly: Boolean);
+constructor TVersionCompatWriter.Create(const AFilePath: string);
+begin
+  inherited Create;
+  FFilePath := TPathHelper.NormalizeHostPath(AFilePath, AFilePath);
+end;
+
+procedure TVersionCompatWriter.SetFileReadOnly(AReadOnly: Boolean);
 {$WARN SYMBOL_PLATFORM OFF}
 var
   LAttrs: TFileAttributes;
 begin
-  LAttrs := TFile.GetAttributes(AFilePath);
+  LAttrs := TFile.GetAttributes(FFilePath);
   {$IFDEF MSWINDOWS}
   if AReadOnly then
     LAttrs := LAttrs + [TFileAttribute.faReadOnly]
@@ -247,63 +269,63 @@ begin
   else
     LAttrs := LAttrs + [TFileAttribute.faOwnerWrite];
   {$ENDIF}
-  TFile.SetAttributes(AFilePath, LAttrs);
+  TFile.SetAttributes(FFilePath, LAttrs);
 end;
 {$WARN SYMBOL_PLATFORM ON}
 
-procedure TVersionCompatWriter.WriteCompatTxt(const AFilePath: string;
-  const AVersion: TVersionInfo);
+procedure TVersionCompatWriter.Write(const AVersion: TVersionInfo);
 var
-  LNormalizedPath: string;
   LProduct: string;
   LContent: string;
 begin
-  LNormalizedPath := TPathHelper.NormalizeHostPath(AFilePath, AFilePath);
-  LProduct := TVersionStore.SanitizeVersionField(AVersion.Product,
-    'Version Product', LNormalizedPath, 'Product');
+  LProduct := SanitizeProduct(AVersion.Product, FFilePath);
 
   // Clear read-only before overwriting a previously generated compatibility file.
-  if TFile.Exists(LNormalizedPath) then
-    SetFileReadOnly(LNormalizedPath, False);
+  if TFile.Exists(FFilePath) then
+    SetFileReadOnly(False);
 
   LContent := Format(CCompatTemplate, [
     LProduct,
     AVersion.AsDotString,
-    TVersionStore.FormatUtcIso8601(AVersion.LastChangeUtc)
+    TVersionInfo.FormatUtcIso8601(AVersion.LastChangeUtc)
   ]);
 
-  TFileHelper.WriteUtf8NoBom(LNormalizedPath, LContent);
-  SetFileReadOnly(LNormalizedPath, True);
+  TFileHelper.WriteUtf8NoBom(FFilePath, LContent);
+  SetFileReadOnly(True);
 end;
 
 { TVersionIncludeWriter }
 
-procedure TVersionIncludeWriter.WriteInclude(const AOutputPath,
-  ATemplatePath: string; const AVersion: TVersionInfo;
+constructor TVersionIncludeWriter.Create(const ATemplatePath: string;
   AMaxFileSizeBytes: Int64);
+begin
+  inherited Create;
+  FTemplatePath := TPathHelper.NormalizeHostPath(ATemplatePath, ATemplatePath);
+  FMaxFileSizeBytes := AMaxFileSizeBytes;
+end;
+
+procedure TVersionIncludeWriter.Write(const AOutputPath: string;
+  const AVersion: TVersionInfo);
 var
   LNormalizedOut: string;
-  LNormalizedTpl: string;
   LProduct: string;
   LContent: string;
   LLastChange: string;
   LYear: string;
 begin
   LNormalizedOut := TPathHelper.NormalizeHostPath(AOutputPath, AOutputPath);
-  LNormalizedTpl := TPathHelper.NormalizeHostPath(ATemplatePath, ATemplatePath);
-  TSanitizer.ValidateFileSize(LNormalizedTpl, AMaxFileSizeBytes);
+  TSanitizer.ValidateFileSize(FTemplatePath, FMaxFileSizeBytes);
 
-  LProduct := TVersionStore.SanitizeVersionField(AVersion.Product,
-    'Version Product', LNormalizedOut, 'Product');
+  LProduct := SanitizeProduct(AVersion.Product, LNormalizedOut);
 
-  LContent := TFile.ReadAllText(LNormalizedTpl, TEncoding.UTF8);
+  LContent := TFile.ReadAllText(FTemplatePath, TEncoding.UTF8);
   if Pos(#0, LContent) > 0 then
     raise EVersionFormatError.Create(
       Format('Version include template "%s" contains null bytes and cannot be treated as text',
-        [LNormalizedTpl]),
-      LNormalizedTpl);
+        [FTemplatePath]),
+      FTemplatePath);
 
-  LLastChange := TVersionStore.FormatUtcIso8601(AVersion.LastChangeUtc);
+  LLastChange := TVersionInfo.FormatUtcIso8601(AVersion.LastChangeUtc);
   LYear := IntToStr(YearOf(AVersion.LastChangeUtc));
 
   LContent := StringReplace(LContent, '$(PRODUCT)', LProduct,
