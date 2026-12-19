@@ -4,6 +4,8 @@ interface
 
 uses
   System.SysUtils,
+  System.Classes,
+  System.IOUtils,
   System.DateUtils,
   System.Generics.Collections,
   System.Generics.Defaults,
@@ -13,7 +15,15 @@ uses
 type
   [TestFixture]
   TVersionManagerTypesTests = class
+  private
+    FTempDir: string;
   public
+    [Setup]
+    procedure Setup;
+
+    [TearDown]
+    procedure TearDown;
+
     [Test]
     procedure VersionInfo_Create_ConvertsLocalToUtc;
 
@@ -75,9 +85,47 @@ type
 
     [Test]
     procedure MemBarrier_LockTryLockTimeoutAndUnlock_SucceedCleanly;
+
+    [Test]
+    procedure PathHelper_NormalizeHostPath_AcceptsMixedSeparatorsSpacesAndUtf8;
+
+    [Test]
+    procedure PathHelper_NormalizeHostPath_RejectsControlAndInvalidChars;
+
+    [Test]
+    [TestCase('Source/Core/Unit.pas,tcDelphi,Source\Core\Unit.pas')]
+    [TestCase('Source\Core\Unit.pas,tcLazarus,Source/Core/Unit.pas')]
+    procedure PathHelper_FormatTargetPath_AppliesToolchainSeparator(
+      const AInput: string; AToolchain: TToolchainKind; const AExpected: string);
+
+    [Test]
+    procedure Sanitizer_RejectsUnicodeUnprintableAndFormatChars;
+
+    [Test]
+    procedure Sanitizer_ValidateFileSize_RejectsMissingAndOversizedFiles;
+
+    [Test]
+    procedure Sanitizer_ParseSemicolonList_PreservesSpacesAndSkipsBlanks;
+
+    [Test]
+    procedure FileHelper_WriteUtf8NoBom_CreatesParentDirAndOmitsBom;
   end;
 
 implementation
+
+procedure TVersionManagerTypesTests.Setup;
+begin
+  FTempDir := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), 'TypesTest');
+  if TDirectory.Exists(FTempDir) then
+    TDirectory.Delete(FTempDir, True);
+  TDirectory.CreateDirectory(FTempDir);
+end;
+
+procedure TVersionManagerTypesTests.TearDown;
+begin
+  if (FTempDir <> '') and TDirectory.Exists(FTempDir) then
+    TDirectory.Delete(FTempDir, True);
+end;
 
 procedure TVersionManagerTypesTests.VersionInfo_Create_ConvertsLocalToUtc;
 var
@@ -127,6 +175,8 @@ begin
   Assert.AreEqual('3.4.5.6', LNamed.AsDotString);
   Assert.AreEqual('Sample: 3.4.5.6', LNamed.AsProductLine);
   Assert.AreEqual('3.4.5.6', LUnnamed.AsProductLine);
+  Assert.AreEqual('2026-12-03T18:23:43Z',
+    TVersionInfo.FormatUtcIso8601(EncodeDateTime(2026, 12, 3, 18, 23, 43, 0)));
 end;
 
 procedure TVersionManagerTypesTests.VersionInfo_SetVersion_UpdatesAndBumpsBuild;
@@ -442,6 +492,161 @@ begin
   finally
     LBarrier.Free;
   end;
+end;
+
+procedure TVersionManagerTypesTests.PathHelper_NormalizeHostPath_AcceptsMixedSeparatorsSpacesAndUtf8;
+var
+  LNormalized: string;
+  LExpected: string;
+  LUtf8Path: string;
+begin
+  LNormalized := TPathHelper.NormalizeHostPath('  My Packages/Sub Dir\Target.ini  ');
+  LExpected := 'My Packages' + TPath.DirectorySeparatorChar + 'Sub Dir' +
+    TPath.DirectorySeparatorChar + 'Target.ini';
+  Assert.AreEqual(LExpected, LNormalized);
+
+  LUtf8Path := TPathHelper.NormalizeHostPath('  Café/Проект/Unit.pas  ');
+  Assert.AreEqual('Café' + TPath.DirectorySeparatorChar + 'Проект' +
+    TPath.DirectorySeparatorChar + 'Unit.pas', LUtf8Path);
+
+  Assert.AreEqual('', TPathHelper.NormalizeHostPath('   '));
+end;
+
+procedure TVersionManagerTypesTests.PathHelper_NormalizeHostPath_RejectsControlAndInvalidChars;
+begin
+  Assert.WillRaise(
+    procedure
+    begin
+      TPathHelper.NormalizeHostPath('bad' + #10 + 'path.ini');
+    end,
+    EConfigError);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      TPathHelper.NormalizeHostPath('bad<path>.ini');
+    end,
+    EConfigError);
+end;
+
+procedure TVersionManagerTypesTests.PathHelper_FormatTargetPath_AppliesToolchainSeparator(
+  const AInput: string; AToolchain: TToolchainKind; const AExpected: string);
+begin
+  Assert.AreEqual(AExpected, TPathHelper.FormatTargetPath(AInput, AToolchain));
+end;
+
+procedure TVersionManagerTypesTests.Sanitizer_RejectsUnicodeUnprintableAndFormatChars;
+begin
+  Assert.AreEqual('Valid Text — Café',
+    TSanitizer.SanitizeText('  Valid Text — Café  ', 'Test', 'f.ini', 'S', 'K'));
+
+  // Reject ASCII DEL (#127) and C1 control (U+0085)
+  Assert.WillRaise(
+    procedure
+    begin
+      TSanitizer.SanitizeText('abc' + #127 + 'def', 'Test');
+    end,
+    EConfigError);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      TSanitizer.SanitizeText('abc' + #$0085 + 'def', 'Test');
+    end,
+    EConfigError);
+
+  // Reject BiDi override (U+202E) and zero-width space (U+200B)
+  Assert.WillRaise(
+    procedure
+    begin
+      TSanitizer.SanitizeText('safe' + #$202E + 'exe.pas', 'Test');
+    end,
+    EConfigError);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      TSanitizer.SanitizeText('zero' + #$200B + 'width', 'Test');
+    end,
+    EConfigError);
+
+  // Reject Unicode Line Separator (U+2028)
+  Assert.WillRaise(
+    procedure
+    begin
+      TSanitizer.SanitizeText('line' + #$2028 + 'break', 'Test');
+    end,
+    EConfigError);
+end;
+
+procedure TVersionManagerTypesTests.Sanitizer_ValidateFileSize_RejectsMissingAndOversizedFiles;
+var
+  LFile: string;
+begin
+  Assert.WillRaise(
+    procedure
+    begin
+      TSanitizer.ValidateFileSize(TPath.Combine(FTempDir, 'does_not_exist.ini'));
+    end,
+    EConfigError);
+
+  LFile := TPath.Combine(FTempDir, 'small.txt');
+  TFile.WriteAllText(LFile, '1234567890', TEncoding.UTF8);
+
+  TSanitizer.ValidateFileSize(LFile, 100);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      TSanitizer.ValidateFileSize(LFile, 5);
+    end,
+    EConfigError);
+end;
+
+procedure TVersionManagerTypesTests.Sanitizer_ParseSemicolonList_PreservesSpacesAndSkipsBlanks;
+var
+  LItems: TStringList;
+begin
+  LItems := TStringList.Create;
+  try
+    TSanitizer.ParseSemicolonList('Source/*.pas; My Folder/Extra.pas ;; ; Test Dir\*.pas ',
+      LItems, 'test.ini', 'Units', 'Include');
+    Assert.AreEqual(3, LItems.Count);
+    Assert.AreEqual('Source/*.pas', LItems[0]);
+    Assert.AreEqual('My Folder/Extra.pas', LItems[1]);
+    Assert.AreEqual('Test Dir\*.pas', LItems[2]);
+  finally
+    LItems.Free;
+  end;
+
+  Assert.WillRaise(
+    procedure
+    var
+      LBad: TStringList;
+    begin
+      LBad := TStringList.Create;
+      try
+        TSanitizer.ParseSemicolonList('ok;' + #$200B + 'bad', LBad, 'test.ini', 'Units', 'Include');
+      finally
+        LBad.Free;
+      end;
+    end,
+    EConfigError);
+end;
+
+procedure TVersionManagerTypesTests.FileHelper_WriteUtf8NoBom_CreatesParentDirAndOmitsBom;
+var
+  LOutPath: string;
+  LBytes: TBytes;
+begin
+  LOutPath := TPath.Combine(TPath.Combine(FTempDir, 'deep'), 'utf8.txt');
+  TFileHelper.WriteUtf8NoBom(LOutPath, 'Café');
+  Assert.IsTrue(TFile.Exists(LOutPath));
+
+  LBytes := TFile.ReadAllBytes(LOutPath);
+  Assert.IsTrue(Length(LBytes) > 0);
+  Assert.IsFalse((Length(LBytes) >= 3) and (LBytes[0] = $EF) and (LBytes[1] = $BB) and (LBytes[2] = $BF));
+  Assert.AreEqual('Café', TFile.ReadAllText(LOutPath, TEncoding.UTF8));
 end;
 
 initialization
