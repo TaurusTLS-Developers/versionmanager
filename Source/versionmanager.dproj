@@ -223,6 +223,7 @@
         <DCCReference Include="VersionManager.Logging.pas"/>
         <DCCReference Include="VersionManager.Config.pas"/>
         <DCCReference Include="VersionManager.Version.pas"/>
+        <DCCReference Include="VersionManager.Xml.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
