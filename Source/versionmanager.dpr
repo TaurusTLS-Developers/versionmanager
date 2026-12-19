@@ -12,7 +12,8 @@ uses
   VersionManager.Logging in 'VersionManager.Logging.pas',
   VersionManager.Config in 'VersionManager.Config.pas',
   VersionManager.Version in 'VersionManager.Version.pas',
-  VersionManager.Xml in 'VersionManager.Xml.pas';
+  VersionManager.Xml in 'VersionManager.Xml.pas',
+  VersionManager.Scanner in 'VersionManager.Scanner.pas';
 
 begin
   try
