@@ -17,10 +17,10 @@ All source files reside under `Source/` using exact PascalCase dotted filenames:
 | :--- | :--- | :--- |
 | 1 | `VersionManager.Types.pas` | Enums (`TLogLevel`, `TTargetKind`, `TToolchainKind`, `TPackageType`, `TBumpKind`, `TCliAction`), `TVersionInfo` (with `Create`, `CreateUTC`, `SetVersion`, `SetVersionMajor`, `SetVersionMinor`, `BumpVersion`), `DefaultMaxTextFileBytes` (16 MiB), config/scan/engine DTOs (`TMasterConfig`, `TTargetConfig`, `TCompilerConditionConfig`, `TUnitFileEntry`, `TResolvedTargetFiles`, `TCliFileOverrides`, `TTransformContext`, `TEngineRequest`, `TEngineResult`), named generic collection aliases (`TCompilerConditionList`, `TTargetConfigMap`, `TUnitFileEntryList`), and domain exceptions (`EVersionManagerError`, `EConfigError`, `EXmlTransformError`, `EVersionFormatError`, `EScannerError`, `ETargetTransformError`). |
 | 2 | `VersionManager.Logging.pas` | `TCustomLogger` abstract base class and concrete sinks (`TConsoleLogger`, `TFileLogger`, `TCompositeLogger`, `TNullLogger`). |
-| 3 | `VersionManager.Config.pas` | `TSanitizer` (single-pass Unicode control/format validation, semicolon list parsing, bounded file-size guard), `TPathHelper` (`NormalizeHostPath` accepting `/` and `\`, `ResolvePath`, and `FormatTargetPath` for toolchain-specific separators), and concrete `TConfigRepository` (`TMemIniFile` UTF-8) loading `versionmanager.ini` and `targets/*.ini`. |
+| 3 | `VersionManager.Config.pas` | `TSanitizer` (single-pass Unicode control/format validation, semicolon list parsing, bounded file-size guard), `TPathHelper` (`NormalizeHostPath` accepting `/` and `\`, `ResolvePath`, `FormatTargetPath` for toolchain-specific separators, and `EnsureParentDirectory`), `TFileHelper` (`WriteUtf8NoBom`), and concrete `TConfigRepository` (`TMemIniFile` UTF-8) loading `versionmanager.ini` and `targets/*.ini`. |
 | 4 | `VersionManager.Version.pas` | Concrete `TVersionStore` (`version.ini`, UTC ISO-8601 via `System.DateUtils`), `TVersionIncludeWriter` (`.inc`), and `TVersionCompatWriter` (read-only `version.txt`), delegating bump/mutation logic to `TVersionInfo`. |
 | 5 | `VersionManager.Scanner.pas` | Concrete `TSourceScanner` calling `System.IOUtils.TDirectory.GetFiles` and `System.Masks.MatchesMask` directly (case-insensitive globs, preserving exact on-disk casing, configurable `ExcludedDirs`, auto-detected forms, and toolchain-separated `Delphi.*`/`Lazarus.*` resources). |
-| 6 | `VersionManager.Xml.pas` | Stateless `TXmlHelper` utility methods operating directly on `Xml.XMLIntf.IXMLDocument` / `IXMLNode` with `DefaultDOMVendor := sOmniXmlVendor` (`Xml.omnixmldom`). |
+| 6 | `VersionManager.Xml.pas` | `TXmlNodeList`, `TXmlDocumentIO` (public `class constructor Create` setting `DefaultDOMVendor := sOmniXmlVendor`, loading, formatting, and UTF-8 no-BOM saving via `TFileHelper`), `TXmlNodeQuery` (read-only path/attribute/tag lookups), and `TXmlNodeEditor` (in-place DOM mutations) operating directly on `Xml.XMLIntf.IXMLDocument` / `IXMLNode`. |
 | 7 | `VersionManager.Targets.pas` | `TCustomTargetTransformer` abstract base class, `TXmlTargetTransformerBase`, and `TTransformerRegistry` owning registered transformers. |
 | 8 | `VersionManager.Targets.Delphi.pas` | Concrete Delphi-toolchain transformers: `TDprojTransformer`, `TGroupProjTransformer`, `TDpkTransformer`, `TDspecTransformer`. |
 | 9 | `VersionManager.Targets.Lazarus.pas` | Concrete Lazarus-toolchain transformers: `TLpkTransformer`, `TLpiTransformer`. |
@@ -31,13 +31,13 @@ All source files reside under `Source/` using exact PascalCase dotted filenames:
 
 ## 2. Detailed Domain Model & Ownership Rules
 
-Abstract base classes (`TCustom*`) are used only at the two genuine polymorphic boundaries (`TCustomLogger` and `TCustomTargetTransformer`). Single-implementation domain services (`TConfigRepository`, `TVersionStore`, `TVersionIncludeWriter`, `TVersionCompatWriter`, `TSourceScanner`) and `TXmlHelper` use concrete classes and standard Delphi RTL types/interfaces (`IXMLDocument`, `IXMLNode`, `TDirectory`, `TPath`, `TFile`, `MatchesMask`, `TMemIniFile`) directly; monotonic version mutation (`BumpVersion`, `SetVersion*`) lives cohesively on `TVersionInfo`. Named generic aliases (`TCompilerConditionList`, `TTargetConfigMap`, `TUnitFileEntryList`) replace inline generic parameter instantiations.
+Abstract base classes (`TCustom*`) are used only at the two genuine polymorphic boundaries (`TCustomLogger` and `TCustomTargetTransformer`). Single-implementation domain services (`TConfigRepository`, `TVersionStore`, `TVersionIncludeWriter`, `TVersionCompatWriter`, `TSourceScanner`) and the XML classes (`TXmlDocumentIO`, `TXmlNodeQuery`, `TXmlNodeEditor`) use concrete classes and standard Delphi RTL types/interfaces (`IXMLDocument`, `IXMLNode`, `TDirectory`, `TPath`, `TFile`, `MatchesMask`, `TMemIniFile`) directly; monotonic version mutation (`BumpVersion`, `SetVersion*`) lives cohesively on `TVersionInfo`. Named generic aliases (`TCompilerConditionList`, `TTargetConfigMap`, `TUnitFileEntryList`) replace inline generic parameter instantiations.
 
 ### 2.1 Ownership Rules
 
 1. **CLI / Bootstrap Composition Root Ownership:** `VersionManager.Cli` instantiates the selected `TCustomLogger`, `TConfigRepository`, `TVersionStore`, `TVersionIncludeWriter`, `TVersionCompatWriter`, `TSourceScanner`, `TTransformerRegistry`, and `TVersionManagerEngine`, and owns their lifetimes in deterministic reverse order (or passes ownership to `TVersionManagerEngine` via `AOwnsServices = True`).
 2. **DTO Container Ownership:** Collection properties in `VersionManager.Types` use named `TObjectList<T>` / `TObjectDictionary<string, T>` aliases (`OwnsObjects = True` / `[doOwnsValues]`, e.g., `TTargetConfigMap`, `TCompilerConditionList`, `TUnitFileEntryList`) so child DTOs (`TUnitFileEntry`, `TTargetConfig`, `TResolvedTargetFiles`) have a single unambiguous owner. `TTargetConfigMap` enforces unique target names (case-insensitively via `TIStringComparer.Ordinal`), while `TVersionManagerEngine` sorts keys ordinally before iteration.
-3. **XML DOM Ownership:** Transformers load and mutate project files directly via `Xml.XMLIntf.IXMLDocument` and `IXMLNode` interfaces returned by `TXmlHelper` (using `OmniXMLDom`), whose lifetimes are managed natively by Delphi's interface reference counting.
+3. **XML DOM Ownership:** Transformers load and mutate project files directly via `Xml.XMLIntf.IXMLDocument` and `IXMLNode` interfaces returned by `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor` (using `OmniXMLDom`), whose lifetimes are managed natively by Delphi's interface reference counting.
 
 ### 2.2 Proposed Class Diagram
 
@@ -77,12 +77,22 @@ classDiagram
     class TSourceScanner {
         +ResolveFiles(AMaster: TMasterConfig; ATarget: TTargetConfig; ACliOverrides: TCliFileOverrides): TResolvedTargetFiles
     }
-    class TXmlHelper {
+    class TXmlDocumentIO {
         +LoadFromFile(APath: string): IXMLDocument$
         +LoadFromString(AXml: string): IXMLDocument$
+        +FormatXml(ADoc: IXMLDocument; APrettyPrint: Boolean): string$
+        +SaveToFile(ADoc: IXMLDocument; APath: string; APrettyPrint: Boolean)$
+    }
+    class TXmlNodeQuery {
         +FindByPath(ARoot: IXMLNode; AXmlPath: string): IXMLNode$
         +FindByAttribute(ARoot: IXMLNode; ATagName, AAttrName, AAttrVal: string): IXMLNode$
-        +SaveToFile(ADoc: IXMLDocument; APath: string; APrettyPrint: Boolean)$
+        +FindAllByTag(ARoot: IXMLNode; ATagName: string): TXmlNodeList$
+        +GetAttribute(ANode: IXMLNode; AAttrName: string): string$
+    }
+    class TXmlNodeEditor {
+        +EnsurePath(ARoot: IXMLNode; AXmlPath: string): IXMLNode$
+        +SetAttribute(ANode: IXMLNode; AAttrName, AValue: string)$
+        +RemoveChildElements(AParent: IXMLNode; ATagName: string)$
     }
 
     class TCustomTargetTransformer {
@@ -117,7 +127,9 @@ classDiagram
     }
 
     TTransformerRegistry o-- TCustomTargetTransformer
-    TXmlTargetTransformerBase ..> TXmlHelper
+    TXmlTargetTransformerBase ..> TXmlDocumentIO
+    TXmlTargetTransformerBase ..> TXmlNodeQuery
+    TXmlTargetTransformerBase ..> TXmlNodeEditor
     TVersionManagerEngine --> TCustomLogger
     TVersionManagerEngine --> TConfigRepository
     TVersionManagerEngine --> TVersionStore
@@ -135,7 +147,7 @@ classDiagram
 | :--- | :--- |
 | **Directory & File I/O** | `System.IOUtils` (`TDirectory`, `TPath`, `TFile`, `TEncoding.UTF8`) called directly |
 | **Glob & Path Matching** | `System.Masks.MatchesMask` inside `TDirectory.TFilterPredicate` (case-insensitive on Windows & POSIX) |
-| **XML DOM Engine** | `Xml.XMLIntf.IXMLDocument` / `IXMLNode` + `Xml.omnixmldom` (`DefaultDOMVendor := sOmniXmlVendor`, pure Pascal) via `TXmlHelper` |
+| **XML DOM Engine** | `Xml.XMLIntf.IXMLDocument` / `IXMLNode` + `Xml.omnixmldom` (`DefaultDOMVendor := sOmniXmlVendor`, pure Pascal) via `TXmlDocumentIO`, `TXmlNodeQuery`, and `TXmlNodeEditor` |
 | **INI Configuration** | `System.IniFiles.TMemIniFile` (`TEncoding.UTF8`) |
 | **ISO-8601 UTC Dates** | `System.DateUtils.DateToISO8601(..., True)` |
 | **Generic Collections** | `System.Generics.Collections` |
@@ -254,11 +266,11 @@ TaurusTLS: 1.1.0.61
 
 | Target Kind | Transformer Class | Mechanism | Notes |
 | :--- | :--- | :--- | :--- |
-| `.dproj` | `TDprojTransformer` | Live XML DOM (`IXMLDocument` + `TXmlHelper`) | Updates `<VerInfo_MajorVer>`, `<VerInfo_MinorVer>`, `<VerInfo_Release>`, `<VerInfo_Build>`, `<VerInfo_Keys>` across all platform `<PropertyGroup>` nodes; injects `<DCCReference>` items into unit anchor `<ItemGroup>`. |
-| `.groupproj` | `TGroupProjTransformer` | Live XML DOM (`IXMLDocument` + `TXmlHelper`) | Reserved extension reusing `TXmlTargetTransformerBase`. |
+| `.dproj` | `TDprojTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<VerInfo_MajorVer>`, `<VerInfo_MinorVer>`, `<VerInfo_Release>`, `<VerInfo_Build>`, `<VerInfo_Keys>` across all platform `<PropertyGroup>` nodes; injects `<DCCReference>` items into unit anchor `<ItemGroup>`. |
+| `.groupproj` | `TGroupProjTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Reserved extension reusing `TXmlTargetTransformerBase`. |
 | `.dpk` | `TDpkTransformer` | Structured section writer | Directly updates `contains` unit list (RAD Studio IDE does not expand `{$I ...}` inside `.dpk`). |
-| `.lpk` | `TLpkTransformer` | Live XML DOM (`IXMLDocument` + `TXmlHelper`) | Updates `<Package><Version>`, injects `<Files>` (units, forms, `.lrs` resources, `HasRegisterProc`), and `<RequiredPkgs>`. Empirical `Temp/laz_exp/` verification confirmed `lazbuild` auto-generates `<package>.pas` from `.lpk`. |
-| `.lpi` | `TLpiTransformer` | Live XML DOM (`IXMLDocument` + `TXmlHelper`) | Updates `<VersionInfo>`, `<Units>`, `<RequiredPackages>`, and `<CompilerOptions>` defines/search paths. |
+| `.lpk` | `TLpkTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<Package><Version>`, injects `<Files>` (units, forms, `.lrs` resources, `HasRegisterProc`), and `<RequiredPkgs>`. Empirical `Temp/laz_exp/` verification confirmed `lazbuild` auto-generates `<package>.pas` from `.lpk`. |
+| `.lpi` | `TLpiTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<VersionInfo>`, `<Units>`, `<RequiredPackages>`, and `<CompilerOptions>` defines/search paths. |
 | `.dspec` | `TDspecTransformer` | Structured JSON/metadata updater | Updates package `version` and `files` / `projects` metadata cleanly. |
 
 ### 5.2 Planned CLI Invocation & Logging Sinks *(CLI LLD Pending)*
