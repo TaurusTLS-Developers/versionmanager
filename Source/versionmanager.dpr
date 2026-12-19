@@ -13,7 +13,8 @@ uses
   VersionManager.Config in 'VersionManager.Config.pas',
   VersionManager.Version in 'VersionManager.Version.pas',
   VersionManager.Xml in 'VersionManager.Xml.pas',
-  VersionManager.Scanner in 'VersionManager.Scanner.pas';
+  VersionManager.Scanner in 'VersionManager.Scanner.pas',
+  VersionManager.Targets in 'VersionManager.Targets.pas';
 
 begin
   try
