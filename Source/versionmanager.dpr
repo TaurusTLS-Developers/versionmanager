@@ -14,7 +14,8 @@ uses
   VersionManager.Version in 'VersionManager.Version.pas',
   VersionManager.Xml in 'VersionManager.Xml.pas',
   VersionManager.Scanner in 'VersionManager.Scanner.pas',
-  VersionManager.Targets in 'VersionManager.Targets.pas';
+  VersionManager.Targets in 'VersionManager.Targets.pas',
+  VersionManager.Targets.Delphi in 'VersionManager.Targets.Delphi.pas';
 
 begin
   try

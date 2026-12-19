@@ -226,6 +226,7 @@
         <DCCReference Include="VersionManager.Xml.pas"/>
         <DCCReference Include="VersionManager.Scanner.pas"/>
         <DCCReference Include="VersionManager.Targets.pas"/>
+        <DCCReference Include="VersionManager.Targets.Delphi.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
