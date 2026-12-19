@@ -19,7 +19,7 @@ All source files reside under `Source/` using exact PascalCase dotted filenames:
 | 2 | `VersionManager.Logging.pas` | `TCustomLogger` abstract base class and concrete sinks (`TConsoleLogger`, `TFileLogger`, `TCompositeLogger`, `TNullLogger`). |
 | 3 | `VersionManager.Config.pas` | `TSanitizer` (single-pass Unicode control/format validation, semicolon list parsing, bounded file-size guard), `TPathHelper` (`NormalizeHostPath` accepting `/` and `\`, `ResolvePath`, `FormatTargetPath` for toolchain-specific separators, and `EnsureParentDirectory`), `TFileHelper` (`WriteUtf8NoBom`), and concrete `TConfigRepository` (`TMemIniFile` UTF-8) loading `versionmanager.ini` and `targets/*.ini`. |
 | 4 | `VersionManager.Version.pas` | Concrete `TVersionStore` (`version.ini`, UTC ISO-8601 via `System.DateUtils`), `TVersionIncludeWriter` (`.inc`), and `TVersionCompatWriter` (read-only `version.txt`), delegating bump/mutation logic to `TVersionInfo`. |
-| 5 | `VersionManager.Scanner.pas` | Concrete `TSourceScanner` calling `System.IOUtils.TDirectory.GetFiles` and `System.Masks.MatchesMask` directly (case-insensitive globs, preserving exact on-disk casing, configurable `ExcludedDirs`, auto-detected forms, and toolchain-separated `Delphi.*`/`Lazarus.*` resources). |
+| 5 | `VersionManager.Scanner.pas` | Stateful `TGlobMatcher` (pre-compiled segment-aware `*`/`?`/`**` glob pattern), `TGlobMatcherList`, `TGlobFilter` (owned include/exclude matchers), and stateful `TSourceScanner` (`Create(AMaster)`, cached workspace file index with `Refresh`, `ResolveFiles(ATarget, ACliOverrides)` pruning `ExcludedDirs`, pairing forms, detecting designtime `Register` procedures, and separating `Delphi.*`/`Lazarus.*` resources). |
 | 6 | `VersionManager.Xml.pas` | `TXmlNodeList`, `TXmlDocumentIO` (public `class constructor Create` setting `DefaultDOMVendor := sOmniXmlVendor`, loading, formatting, and UTF-8 no-BOM saving via `TFileHelper`), `TXmlNodeQuery` (read-only path/attribute/tag lookups), and `TXmlNodeEditor` (in-place DOM mutations) operating directly on `Xml.XMLIntf.IXMLDocument` / `IXMLNode`. |
 | 7 | `VersionManager.Targets.pas` | `TCustomTargetTransformer` abstract base class, `TXmlTargetTransformerBase`, and `TTransformerRegistry` owning registered transformers. |
 | 8 | `VersionManager.Targets.Delphi.pas` | Concrete Delphi-toolchain transformers: `TDprojTransformer`, `TGroupProjTransformer`, `TDpkTransformer`, `TDspecTransformer`. |
@@ -74,8 +74,20 @@ classDiagram
     class TVersionCompatWriter {
         +WriteCompatTxt(APath: string; AVersion: TVersionInfo)
     }
+    class TGlobMatcher {
+        +Create(APattern: string)
+        +IsMatch(ARelativePath: string): Boolean
+    }
+    class TGlobFilter {
+        +AddIncludes(APatterns: TStrings)
+        +AddExcludes(APatterns: TStrings)
+        +IsExcluded(ARelativePath: string): Boolean
+        +IsMatch(ARelativePath: string): Boolean
+    }
     class TSourceScanner {
-        +ResolveFiles(AMaster: TMasterConfig; ATarget: TTargetConfig; ACliOverrides: TCliFileOverrides): TResolvedTargetFiles
+        +Create(AMaster: TMasterConfig)
+        +Refresh()
+        +ResolveFiles(ATarget: TTargetConfig; ACliOverrides: TCliFileOverrides): TResolvedTargetFiles
     }
     class TXmlDocumentIO {
         +LoadFromFile(APath: string): IXMLDocument$
