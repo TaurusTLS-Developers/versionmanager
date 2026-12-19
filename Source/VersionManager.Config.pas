@@ -44,6 +44,15 @@ type
     class function ResolvePath(const ABaseDir, ARelativeOrAbsPath: string): string; static;
     /// <summary>Formats path separators for the target IDE toolchain ('\' for Delphi, '/' for Lazarus).</summary>
     class function FormatTargetPath(const APath: string; AToolchain: TToolchainKind): string; static;
+    /// <summary>Creates the parent directory for AFilePath if it does not already exist.</summary>
+    class procedure EnsureParentDirectory(const AFilePath: string); static;
+  end;
+
+  /// <summary>Shared deterministic file writing helpers.</summary>
+  TFileHelper = class
+  public
+    /// <summary>Writes AContent to AFilePath as UTF-8 without BOM, creating parent directories if needed.</summary>
+    class procedure WriteUtf8NoBom(const AFilePath, AContent: string); static;
   end;
 
   /// <summary>Loads master and per-target INI configuration files using UTF-8 TMemIniFile.</summary>
@@ -241,6 +250,30 @@ begin
     Result := APath.Replace('/', '\')
   else
     Result := APath.Replace('\', '/');
+end;
+
+class procedure TPathHelper.EnsureParentDirectory(const AFilePath: string);
+var
+  LDir: string;
+begin
+  LDir := TPath.GetDirectoryName(TPath.GetFullPath(AFilePath));
+  if (LDir <> '') and (not TDirectory.Exists(LDir)) then
+    TDirectory.CreateDirectory(LDir);
+end;
+
+{ TFileHelper }
+
+class procedure TFileHelper.WriteUtf8NoBom(const AFilePath, AContent: string);
+var
+  LUtf8NoBom: TEncoding;
+begin
+  TPathHelper.EnsureParentDirectory(AFilePath);
+  LUtf8NoBom := TUTF8Encoding.Create(False);
+  try
+    TFile.WriteAllText(AFilePath, AContent, LUtf8NoBom);
+  finally
+    LUtf8NoBom.Free;
+  end;
 end;
 
 { TConfigRepository }

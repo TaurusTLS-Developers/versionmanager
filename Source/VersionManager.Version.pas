@@ -16,8 +16,6 @@ type
   TVersionStore = class
   private
     class function HasExplicitTimezone(const AValue: string): Boolean; static;
-    class procedure EnsureParentDirectory(const AFilePath: string); static;
-    class procedure WriteUtf8NoBom(const AFilePath, AContent: string); static;
     class function SanitizeVersionField(const AValue, AContext, AFilePath,
       AKey: string): string; static;
   public
@@ -91,27 +89,6 @@ begin
   end;
 
   Result := False;
-end;
-
-class procedure TVersionStore.EnsureParentDirectory(const AFilePath: string);
-var
-  LDir: string;
-begin
-  LDir := TPath.GetDirectoryName(TPath.GetFullPath(AFilePath));
-  if (LDir <> '') and (not TDirectory.Exists(LDir)) then
-    TDirectory.CreateDirectory(LDir);
-end;
-
-class procedure TVersionStore.WriteUtf8NoBom(const AFilePath, AContent: string);
-var
-  LUtf8NoBom: TEncoding;
-begin
-  LUtf8NoBom := TUTF8Encoding.Create(False);
-  try
-    TFile.WriteAllText(AFilePath, AContent, LUtf8NoBom);
-  finally
-    LUtf8NoBom.Free;
-  end;
 end;
 
 class function TVersionStore.SanitizeVersionField(const AValue, AContext,
@@ -227,7 +204,7 @@ begin
   LProduct := SanitizeVersionField(AVersion.Product, 'Version Product',
     LNormalizedPath, 'Product');
 
-  EnsureParentDirectory(LNormalizedPath);
+  TPathHelper.EnsureParentDirectory(LNormalizedPath);
 
   LUtf8NoBom := TUTF8Encoding.Create(False);
   try
@@ -285,8 +262,6 @@ begin
   LProduct := TVersionStore.SanitizeVersionField(AVersion.Product,
     'Version Product', LNormalizedPath, 'Product');
 
-  TVersionStore.EnsureParentDirectory(LNormalizedPath);
-
   // Clear read-only before overwriting a previously generated compatibility file.
   if TFile.Exists(LNormalizedPath) then
     SetFileReadOnly(LNormalizedPath, False);
@@ -297,7 +272,7 @@ begin
     TVersionStore.FormatUtcIso8601(AVersion.LastChangeUtc)
   ]);
 
-  TVersionStore.WriteUtf8NoBom(LNormalizedPath, LContent);
+  TFileHelper.WriteUtf8NoBom(LNormalizedPath, LContent);
   SetFileReadOnly(LNormalizedPath, True);
 end;
 
@@ -348,8 +323,7 @@ begin
   LContent := StringReplace(LContent, '$(YEAR)', LYear,
     [rfReplaceAll, rfIgnoreCase]);
 
-  TVersionStore.EnsureParentDirectory(LNormalizedOut);
-  TVersionStore.WriteUtf8NoBom(LNormalizedOut, LContent);
+  TFileHelper.WriteUtf8NoBom(LNormalizedOut, LContent);
 end;
 
 end.
