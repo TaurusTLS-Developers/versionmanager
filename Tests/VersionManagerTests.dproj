@@ -106,6 +106,7 @@
         <DCCReference Include="..\Source\VersionManager.Xml.pas"/>
         <DCCReference Include="..\Source\VersionManager.Scanner.pas"/>
         <DCCReference Include="..\Source\VersionManager.Targets.pas"/>
+        <DCCReference Include="..\Source\VersionManager.Targets.Delphi.pas"/>
         <DCCReference Include="VersionManager.Tests.Types.pas"/>
         <DCCReference Include="VersionManager.Tests.Logging.pas"/>
         <DCCReference Include="VersionManager.Tests.Config.pas"/>
@@ -113,6 +114,7 @@
         <DCCReference Include="VersionManager.Tests.Xml.pas"/>
         <DCCReference Include="VersionManager.Tests.Scanner.pas"/>
         <DCCReference Include="VersionManager.Tests.Targets.pas"/>
+        <DCCReference Include="VersionManager.Tests.Targets.Delphi.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
