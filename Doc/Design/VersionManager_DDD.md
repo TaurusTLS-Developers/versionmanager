@@ -300,4 +300,4 @@ TaurusTLS: 1.1.0.61
   - `versionmanager bump [--major | --minor] [--workspace <repo_root>] [--config <path/to/versionmanager.ini>] [--generate]`
   - `versionmanager validate --workspace <repo_root> --config <path/to/versionmanager.ini>`
 - **Logging (`TCustomLogger`):** `TConsoleLogger` (`stdout` for `llDebug`/`llInfo`, `stderr` for `llWarning`/`llError`), `TFileLogger` / `TCompositeLogger` (`--log-file <path>` with ISO-8601 UTC timestamps), and `TNullLogger` for unit tests.
-- Detailed flags, aliases, and exit codes will be finalized in `VersionManager_CLI_LLD.md` before CLI implementation.
+- Detailed flags, aliases, and exit codes will be finalized in `VersionManager_CLI_DDD.md` before CLI implementation.

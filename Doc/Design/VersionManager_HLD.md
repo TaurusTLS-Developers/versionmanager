@@ -94,7 +94,7 @@ flowchart TD
 
 ## 5. Control Plane, Error Handling, Logging & Consistent Output
 
-- **Control Plane (`CLI`):** Parses OS arguments (`generate`, `bump`, `validate`), constructs dependencies, invokes the engine, and returns deterministic exit codes (`0` success, non-zero error). Full CLI flag specifications will be reviewed in `VersionManager_CLI_LLD.md` before CLI implementation.
+- **Control Plane (`CLI`):** Parses OS arguments (`generate`, `bump`, `validate`), constructs dependencies, invokes the engine, and returns deterministic exit codes (`0` success, non-zero error). Full CLI flag specifications will be reviewed in `VersionManager_CLI_DDD.md` before CLI implementation.
 - **Typed Domain Exceptions:** Structured exceptions carry context (config/file path, target name, XML node path) cleanly to the CLI boundary.
 - **Logging Architecture:** Abstract `TCustomLogger` supports severity levels (`llDebug`, `llInfo`, `llWarning`, `llError`) backed by console (`stdout`/`stderr`), optional file/composite logging (`--log-file <path>` with ISO-8601 UTC timestamps), and a no-op test logger.
 - **Consistent, Repeatable Output:** All discovered units, forms, and resources are sorted in a fixed alphabetical order (using ordinal string comparison). Generated files keep each file's exact name as stored on disk while using the path separator expected by the target IDE, so running the tool on Windows, Linux, or macOS produces identical output with no unnecessary diffs.

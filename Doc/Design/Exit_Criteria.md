@@ -43,10 +43,10 @@ Execution proceeds gate-by-gate with review and compilation/test verification at
 
 ## Gate 5 — Control Plane LLD, Engine, CLI & End-to-End CI Verification (`VersionManager.Engine`, `VersionManager.Cli`)
 - **Scope:**
-  - CLI Low-Level Design (`VersionManager_CLI_LLD.md`) review and approval
+  - CLI Detailed Design (`VersionManager_CLI_DDD.md`) review and approval
   - `VersionManager.Engine.pas` (`TVersionManagerEngine`)
   - `VersionManager.Cli.pas` (`TCliCommand`, bootstrap composition root, console runner)
 - **Exit Criteria:**
-  - CLI LLD approved prior to CLI implementation.
+  - CLI DDD approved prior to CLI implementation.
   - Full Delphi test suite passes.
   - Generated test-fixture `TaurusTLS` packages compile cleanly with Delphi (`dcc32`/`dcc64`) and generated Lazarus `.lpk`/`.lpi` targets build cleanly with `lazbuild`.
