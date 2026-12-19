@@ -20,10 +20,12 @@ uses
   VersionManager.Logging in '..\Source\VersionManager.Logging.pas',
   VersionManager.Config in '..\Source\VersionManager.Config.pas',
   VersionManager.Version in '..\Source\VersionManager.Version.pas',
+  VersionManager.Xml in '..\Source\VersionManager.Xml.pas',
   VersionManager.Tests.Types in 'VersionManager.Tests.Types.pas',
   VersionManager.Tests.Logging in 'VersionManager.Tests.Logging.pas',
   VersionManager.Tests.Config in 'VersionManager.Tests.Config.pas',
-  VersionManager.Tests.Version in 'VersionManager.Tests.Version.pas';
+  VersionManager.Tests.Version in 'VersionManager.Tests.Version.pas',
+  VersionManager.Tests.Xml in 'VersionManager.Tests.Xml.pas';
 
 {$IFNDEF TESTINSIGHT}
 var

@@ -103,10 +103,12 @@
         <DCCReference Include="..\Source\VersionManager.Logging.pas"/>
         <DCCReference Include="..\Source\VersionManager.Config.pas"/>
         <DCCReference Include="..\Source\VersionManager.Version.pas"/>
+        <DCCReference Include="..\Source\VersionManager.Xml.pas"/>
         <DCCReference Include="VersionManager.Tests.Types.pas"/>
         <DCCReference Include="VersionManager.Tests.Logging.pas"/>
         <DCCReference Include="VersionManager.Tests.Config.pas"/>
         <DCCReference Include="VersionManager.Tests.Version.pas"/>
+        <DCCReference Include="VersionManager.Tests.Xml.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
