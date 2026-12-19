@@ -5,6 +5,7 @@ interface
 uses
   System.SysUtils,
   System.Classes,
+  System.Character,
   System.DateUtils,
   System.IOUtils,
   System.SyncObjs,
@@ -68,7 +69,6 @@ type
     FLock: TMemBarrier;
     FEncoding: TUTF8Encoding;
     FWriter: TStreamWriter;
-    class function ValidateAndNormalizeLogPath(const AFilePath: string): string; static;
   protected
     procedure DoLog(ALevel: TLogLevel; const ASanitizedMessage: string); override;
   public
@@ -120,7 +120,7 @@ begin
   LChars := AMessage.ToCharArray;
   for I := 0 to High(LChars) do
   begin
-    if Ord(LChars[I]) < 32 then
+    if TSanitizer.IsDisallowedChar(LChars[I]) then
       LChars[I] := ' ';
   end;
   Result := string.Create(LChars);
@@ -137,7 +137,7 @@ begin
     LUtc := ATimestampUtc;
 
   Result := Format('%s [%s] %s', [
-    FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', LUtc),
+    TVersionInfo.FormatUtcIso8601(LUtc),
     LevelToText(ALevel),
     SanitizeMessage(AMessage)
   ]);
@@ -229,40 +229,14 @@ end;
 
 { TFileLogger }
 
-class function TFileLogger.ValidateAndNormalizeLogPath(const AFilePath: string): string;
-var
-  LTrimmed: string;
-  C: Char;
-begin
-  LTrimmed := Trim(AFilePath);
-  if LTrimmed = '' then
-    raise EConfigError.Create('Log file path cannot be empty', '', 'CLI', 'log-file');
-
-  for C in LTrimmed do
-  begin
-    if Ord(C) < 32 then
-      raise EConfigError.Create('Log file path contains invalid control characters',
-        LTrimmed, 'CLI', 'log-file');
-  end;
-
-  Result := LTrimmed.Replace('/', TPath.DirectorySeparatorChar).Replace(
-    '\', TPath.DirectorySeparatorChar);
-
-  if not TPath.HasValidPathChars(Result, False) then
-    raise EConfigError.Create(
-      Format('Log file path contains invalid path characters: %s', [Result]),
-      Result, 'CLI', 'log-file');
-end;
-
 constructor TFileLogger.Create(const AFilePath: string; AMinLevel: TLogLevel; AAppend: Boolean);
-var
-  LParentDir: string;
 begin
   inherited Create(AMinLevel);
-  FFilePath := ValidateAndNormalizeLogPath(AFilePath);
-  LParentDir := TPath.GetDirectoryName(FFilePath);
-  if LParentDir <> '' then
-    TDirectory.CreateDirectory(LParentDir);
+  FFilePath := TPathHelper.NormalizeHostPath(AFilePath, AFilePath, 'CLI', 'log-file');
+  if FFilePath = '' then
+    raise EConfigError.Create('Log file path cannot be empty', '', 'CLI', 'log-file');
+
+  TPathHelper.EnsureParentDirectory(FFilePath);
 
   FLock := TMemBarrier.Create;
   FEncoding := TUTF8Encoding.Create(False);
