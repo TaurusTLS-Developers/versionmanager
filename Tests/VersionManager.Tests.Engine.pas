@@ -1,0 +1,413 @@
+unit VersionManager.Tests.Engine;
+
+interface
+
+uses
+  System.SysUtils,
+  System.IOUtils,
+  DUnitX.TestFramework,
+  VersionManager.Types,
+  VersionManager.Logging,
+  VersionManager.Targets,
+  VersionManager.Engine;
+
+type
+  [TestFixture]
+  TVersionManagerEngineTests = class
+  private
+    FTempDir: string;
+    procedure WriteFixture(const ARelPath, AContent: string);
+    function ReadFixture(const ARelPath: string): string;
+    function FixtureExists(const ARelPath: string): Boolean;
+    procedure CreateStandardWorkspace;
+  public
+    [Setup]
+    procedure Setup;
+
+    [TearDown]
+    procedure TearDown;
+
+    [Test]
+    procedure Factory_CreateDefaultRegistry_RegistersAllSixTargetKinds;
+
+    [Test]
+    procedure Engine_Validate_ChecksConfigVersionTemplatesWithoutWritingFiles;
+
+    [Test]
+    procedure Engine_Bump_IncrementsVersionWritesCompatAndIncludeAndHonorsDryRun;
+
+    [Test]
+    procedure Engine_Generate_AppliesTargetFiltersAndGeneratesDelphiAndLazarusTargets;
+
+    [Test]
+    procedure Engine_Execute_MapsDomainExceptionsToExpectedExitCodes;
+  end;
+
+implementation
+
+procedure TVersionManagerEngineTests.WriteFixture(const ARelPath, AContent: string);
+var
+  LFullPath: string;
+begin
+  LFullPath := TPath.Combine(FTempDir, ARelPath.Replace('/', TPath.DirectorySeparatorChar));
+  TFileHelper.WriteUtf8NoBom(LFullPath, AContent);
+end;
+
+function TVersionManagerEngineTests.ReadFixture(const ARelPath: string): string;
+var
+  LFullPath: string;
+begin
+  LFullPath := TPath.Combine(FTempDir, ARelPath.Replace('/', TPath.DirectorySeparatorChar));
+  Result := TFile.ReadAllText(LFullPath, TEncoding.UTF8);
+end;
+
+function TVersionManagerEngineTests.FixtureExists(const ARelPath: string): Boolean;
+var
+  LFullPath: string;
+begin
+  LFullPath := TPath.Combine(FTempDir, ARelPath.Replace('/', TPath.DirectorySeparatorChar));
+  Result := TFile.Exists(LFullPath);
+end;
+
+procedure TVersionManagerEngineTests.CreateStandardWorkspace;
+begin
+  WriteFixture('versionmanager.ini',
+    '[Repository]' + sLineBreak +
+    'VersionFile=version.ini' + sLineBreak +
+    'VersionCompatFile=version.txt' + sLineBreak +
+    'VersionIncludeFile=Source/Demo_Vers.inc' + sLineBreak +
+    'VersionIncludeTemplate=templates/Demo_Vers.inc.template' + sLineBreak +
+    'TemplatesDir=templates' + sLineBreak +
+    'TargetsConfigDir=targets' + sLineBreak);
+
+  WriteFixture('version.ini',
+    '[Version]' + sLineBreak +
+    'Product=Demo' + sLineBreak +
+    'Major=1' + sLineBreak +
+    'Minor=2' + sLineBreak +
+    'Release=3' + sLineBreak +
+    'Build=4' + sLineBreak +
+    'LastChange=2026-12-01T00:00:00Z' + sLineBreak);
+
+  WriteFixture('templates/Demo_Vers.inc.template',
+    'const DEMO_VERSION = ''$(VERSION)'';' + sLineBreak);
+
+  WriteFixture('Source/Alpha.pas', 'unit Alpha; interface implementation end.');
+  WriteFixture('Source/Beta.pas', 'unit Beta; interface implementation end.');
+  WriteFixture('Source/Excluded.pas', 'unit Excluded; interface implementation end.');
+
+  WriteFixture('templates/DemoDelphi.dproj',
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+    '  <PropertyGroup Condition="''$(Base)''!=''''">' +
+    '    <VerInfo_MajorVer>1</VerInfo_MajorVer>' +
+    '    <VerInfo_Keys>FileVersion=1.0.0.0;ProductVersion=1.0.0.0</VerInfo_Keys>' +
+    '  </PropertyGroup>' +
+    '  <ItemGroup>' +
+    '    <DelphiCompile Include="$(MainSource)"><MainSource>MainSource</MainSource></DelphiCompile>' +
+    '  </ItemGroup>' +
+    '</Project>');
+
+  WriteFixture('templates/DemoLaz.lpk',
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<CONFIG>' +
+    '  <Package Version="5">' +
+    '    <Name Value="DemoLaz"/>' +
+    '    <Version Major="1" Minor="0" Build="0"/>' +
+    '    <Files/>' +
+    '  </Package>' +
+    '</CONFIG>');
+
+  WriteFixture('templates/DemoSkip.dproj',
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+    '  <PropertyGroup Condition="''$(Base)''!=''''">' +
+    '    <VerInfo_MajorVer>1</VerInfo_MajorVer>' +
+    '  </PropertyGroup>' +
+    '  <ItemGroup/>' +
+    '</Project>');
+
+  WriteFixture('targets/delphi.ini',
+    '[Target]' + sLineBreak +
+    'Name=DemoDelphi' + sLineBreak +
+    'Kind=dproj' + sLineBreak +
+    'Template=templates/DemoDelphi.dproj' + sLineBreak +
+    'Output=Out/Delphi/DemoDelphi.dproj' + sLineBreak +
+    'PackageType=RunTime' + sLineBreak +
+    '[Units]' + sLineBreak +
+    'Include=Source/*.pas' + sLineBreak);
+
+  WriteFixture('targets/lazarus.ini',
+    '[Target]' + sLineBreak +
+    'Name=DemoLaz' + sLineBreak +
+    'Kind=lpk' + sLineBreak +
+    'Template=templates/DemoLaz.lpk' + sLineBreak +
+    'Output=Out/Lazarus/DemoLaz.lpk' + sLineBreak +
+    'PackageType=RunTime' + sLineBreak +
+    '[Units]' + sLineBreak +
+    'Include=Source/*.pas' + sLineBreak);
+
+  WriteFixture('targets/skip.ini',
+    '[Target]' + sLineBreak +
+    'Name=DemoSkip' + sLineBreak +
+    'Kind=dproj' + sLineBreak +
+    'Template=templates/DemoSkip.dproj' + sLineBreak +
+    'Output=Out/Delphi/DemoSkip.dproj' + sLineBreak +
+    'PackageType=RunTime' + sLineBreak +
+    '[Units]' + sLineBreak +
+    'Include=Source/*.pas' + sLineBreak);
+end;
+
+procedure TVersionManagerEngineTests.Setup;
+begin
+  FTempDir := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), 'EngineTest');
+  if TDirectory.Exists(FTempDir) then
+    TDirectory.Delete(FTempDir, True);
+  TDirectory.CreateDirectory(FTempDir);
+end;
+
+procedure TVersionManagerEngineTests.TearDown;
+begin
+  if (FTempDir <> '') and TDirectory.Exists(FTempDir) then
+  begin
+    // Ensure version.txt written as read-only can be removed during cleanup.
+    if FixtureExists('version.txt') then
+      TFile.SetAttributes(TPath.Combine(FTempDir, 'version.txt'), []);
+    TDirectory.Delete(FTempDir, True);
+  end;
+end;
+
+procedure TVersionManagerEngineTests.Factory_CreateDefaultRegistry_RegistersAllSixTargetKinds;
+var
+  LRegistry: TTransformerRegistry;
+begin
+  LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
+  try
+    Assert.IsTrue(LRegistry.HasTransformerFor(tkDproj));
+    Assert.IsTrue(LRegistry.HasTransformerFor(tkGroupProj));
+    Assert.IsTrue(LRegistry.HasTransformerFor(tkDpk));
+    Assert.IsTrue(LRegistry.HasTransformerFor(tkDspec));
+    Assert.IsTrue(LRegistry.HasTransformerFor(tkLpk));
+    Assert.IsTrue(LRegistry.HasTransformerFor(tkLpi));
+  finally
+    LRegistry.Free;
+  end;
+end;
+
+procedure TVersionManagerEngineTests.Engine_Validate_ChecksConfigVersionTemplatesWithoutWritingFiles;
+var
+  LRegistry: TTransformerRegistry;
+  LEngine: TVersionManagerEngine;
+  LRequest: TEngineRequest;
+  LResult: TEngineResult;
+begin
+  CreateStandardWorkspace;
+
+  LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
+  // Pass nil logger to confirm logging is optional without requiring TNullLogger.
+  LEngine := TVersionManagerFactory.CreateEngine(nil, LRegistry);
+  LRequest := TEngineRequest.Create;
+  try
+    LRequest.Action := caValidate;
+    LRequest.WorkspaceDir := FTempDir;
+    LRequest.ConfigPath := 'versionmanager.ini';
+
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsTrue(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeSuccess), LResult.ExitCode);
+      Assert.AreEqual(3, LResult.ProcessedTargets.Count);
+      Assert.AreEqual(0, LResult.UpdatedFiles.Count);
+      Assert.AreEqual('1.2.3.4', LResult.Version.AsDotString);
+      Assert.IsFalse(FixtureExists('version.txt'));
+      Assert.IsFalse(FixtureExists('Source/Demo_Vers.inc'));
+      Assert.IsFalse(FixtureExists('Out/Delphi/DemoDelphi.dproj'));
+      Assert.IsFalse(FixtureExists('Out/Lazarus/DemoLaz.lpk'));
+    finally
+      LResult.Free;
+    end;
+  finally
+    LRequest.Free;
+    LEngine.Free;
+    LRegistry.Free;
+  end;
+end;
+
+procedure TVersionManagerEngineTests.Engine_Bump_IncrementsVersionWritesCompatAndIncludeAndHonorsDryRun;
+var
+  LLogger: TCustomLogger;
+  LRegistry: TTransformerRegistry;
+  LEngine: TVersionManagerEngine;
+  LRequest: TEngineRequest;
+  LResult: TEngineResult;
+begin
+  CreateStandardWorkspace;
+
+  LLogger := TNullLogger.Create;
+  LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
+  LEngine := TVersionManagerFactory.CreateEngine(LLogger, LRegistry);
+  LRequest := TEngineRequest.Create;
+  try
+    LRequest.Action := caBump;
+    LRequest.WorkspaceDir := FTempDir;
+    LRequest.ConfigPath := 'versionmanager.ini';
+    LRequest.BumpKind := bkMinor;
+    LRequest.DryRun := True;
+    LRequest.GenerateAfterBump := False;
+
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsTrue(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeSuccess), LResult.ExitCode);
+      Assert.AreEqual('1.3.3.5', LResult.Version.AsDotString);
+      Assert.AreEqual(0, LResult.UpdatedFiles.Count);
+      Assert.IsTrue(ReadFixture('version.ini').Contains('Minor=2'));
+      Assert.IsFalse(FixtureExists('version.txt'));
+      Assert.IsFalse(FixtureExists('Source/Demo_Vers.inc'));
+    finally
+      LResult.Free;
+    end;
+
+    // Real bump with GenerateAfterBump updates version.ini, compat, .inc, and targets.
+    LRequest.DryRun := False;
+    LRequest.GenerateAfterBump := True;
+    LRequest.Overrides.ExcludeTargets.Add('DemoSkip');
+
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsTrue(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeSuccess), LResult.ExitCode);
+      Assert.AreEqual('1.3.3.5', LResult.Version.AsDotString);
+      Assert.AreEqual(2, LResult.ProcessedTargets.Count);
+      Assert.IsTrue(ReadFixture('version.ini').Contains('Minor=3'));
+      Assert.IsTrue(ReadFixture('version.ini').Contains('Build=5'));
+      Assert.IsTrue(ReadFixture('version.txt').Contains('Demo: 1.3.3.5'));
+      Assert.IsTrue(ReadFixture('Source/Demo_Vers.inc').Contains('1.3.3.5'));
+      Assert.IsTrue(ReadFixture('Out/Delphi/DemoDelphi.dproj').Contains('FileVersion=1.3.3.5'));
+      Assert.IsTrue(ReadFixture('Out/Lazarus/DemoLaz.lpk').Contains('Build="5"'));
+      Assert.IsFalse(FixtureExists('Out/Delphi/DemoSkip.dproj'));
+    finally
+      LResult.Free;
+    end;
+  finally
+    LRequest.Free;
+    LEngine.Free;
+    LRegistry.Free;
+    LLogger.Free;
+  end;
+end;
+
+procedure TVersionManagerEngineTests.Engine_Generate_AppliesTargetFiltersAndGeneratesDelphiAndLazarusTargets;
+var
+  LLogger: TCustomLogger;
+  LRegistry: TTransformerRegistry;
+  LEngine: TVersionManagerEngine;
+  LRequest: TEngineRequest;
+  LResult: TEngineResult;
+  LDprojContent: string;
+  LLpkContent: string;
+begin
+  CreateStandardWorkspace;
+
+  LLogger := TNullLogger.Create;
+  LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
+  LEngine := TVersionManagerFactory.CreateEngine(LLogger, LRegistry);
+  LRequest := TEngineRequest.Create;
+  try
+    LRequest.Action := caGenerate;
+    LRequest.WorkspaceDir := FTempDir;
+    LRequest.ConfigPath := 'versionmanager.ini';
+    LRequest.Overrides.ExcludeTargets.Add('DemoSkip');
+    LRequest.Overrides.ExcludeGlobs.Add('Source/Excluded.pas');
+
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsTrue(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeSuccess), LResult.ExitCode);
+      Assert.AreEqual(2, LResult.ProcessedTargets.Count);
+      Assert.AreEqual('DemoDelphi', LResult.ProcessedTargets[0]);
+      Assert.AreEqual('DemoLaz', LResult.ProcessedTargets[1]);
+      Assert.IsFalse(FixtureExists('Out/Delphi/DemoSkip.dproj'));
+
+      LDprojContent := ReadFixture('Out/Delphi/DemoDelphi.dproj');
+      Assert.IsTrue(LDprojContent.Contains('Alpha.pas'));
+      Assert.IsTrue(LDprojContent.Contains('Beta.pas'));
+      Assert.IsFalse(LDprojContent.Contains('Excluded.pas'));
+
+      LLpkContent := ReadFixture('Out/Lazarus/DemoLaz.lpk');
+      Assert.IsTrue(LLpkContent.Contains('Alpha.pas'));
+      Assert.IsTrue(LLpkContent.Contains('Beta.pas'));
+      Assert.IsFalse(LLpkContent.Contains('Excluded.pas'));
+    finally
+      LResult.Free;
+    end;
+  finally
+    LRequest.Free;
+    LEngine.Free;
+    LRegistry.Free;
+    LLogger.Free;
+  end;
+end;
+
+procedure TVersionManagerEngineTests.Engine_Execute_MapsDomainExceptionsToExpectedExitCodes;
+var
+  LLogger: TCustomLogger;
+  LRegistry: TTransformerRegistry;
+  LEngine: TVersionManagerEngine;
+  LRequest: TEngineRequest;
+  LResult: TEngineResult;
+begin
+  LLogger := TNullLogger.Create;
+  LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
+  LEngine := TVersionManagerFactory.CreateEngine(LLogger, LRegistry);
+  LRequest := TEngineRequest.Create;
+  try
+    LRequest.Action := caValidate;
+    LRequest.WorkspaceDir := FTempDir;
+    LRequest.ConfigPath := 'missing.ini';
+
+    // Missing master config -> ExitCodeConfigError (3)
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeConfigError), LResult.ExitCode);
+      Assert.IsTrue(LResult.Errors.Count > 0);
+    finally
+      LResult.Free;
+    end;
+
+    // Malformed version.ini -> ExitCodeVersionError (4)
+    CreateStandardWorkspace;
+    WriteFixture('version.ini', '[Version]' + sLineBreak + 'Product=Demo' + sLineBreak + 'Major=abc' + sLineBreak);
+    LRequest.ConfigPath := 'versionmanager.ini';
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeVersionError), LResult.ExitCode);
+    finally
+      LResult.Free;
+    end;
+
+    // Invalid XML template -> ExitCodeTransformError (6)
+    CreateStandardWorkspace;
+    WriteFixture('templates/DemoLaz.lpk', '<CONFIG><MissingPackage/></CONFIG>');
+    LRequest.Action := caGenerate;
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeTransformError), LResult.ExitCode);
+    finally
+      LResult.Free;
+    end;
+  finally
+    LRequest.Free;
+    LEngine.Free;
+    LRegistry.Free;
+    LLogger.Free;
+  end;
+end;
+
+initialization
+  TDUnitX.RegisterTestFixture(TVersionManagerEngineTests);
+
+end.
