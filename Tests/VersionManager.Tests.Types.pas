@@ -84,6 +84,9 @@ type
     procedure DomainExceptions_PreserveDiagnosticFields;
 
     [Test]
+    procedure DomainExceptions_ExitCode_ReturnsExpectedPolymorphicByteCode;
+
+    [Test]
     procedure MemBarrier_LockTryLockTimeoutAndUnlock_SucceedCleanly;
 
     [Test]
@@ -647,6 +650,53 @@ begin
   Assert.IsTrue(Length(LBytes) > 0);
   Assert.IsFalse((Length(LBytes) >= 3) and (LBytes[0] = $EF) and (LBytes[1] = $BB) and (LBytes[2] = $BF));
   Assert.AreEqual('Café', TFile.ReadAllText(LOutPath, TEncoding.UTF8));
+end;
+
+procedure TVersionManagerTypesTests.DomainExceptions_ExitCode_ReturnsExpectedPolymorphicByteCode;
+var
+  LBase: EVersionManagerError;
+begin
+  Assert.AreEqual(ExitCodeUnexpectedError, EVersionManagerError.GetExitCode);
+  Assert.AreEqual(ExitCodeConfigError, EConfigError.GetExitCode);
+  Assert.AreEqual(ExitCodeVersionError, EVersionFormatError.GetExitCode);
+  Assert.AreEqual(ExitCodeScannerError, EScannerError.GetExitCode);
+  Assert.AreEqual(ExitCodeTransformError, EXmlTransformError.GetExitCode);
+  Assert.AreEqual(ExitCodeTransformError, ETargetTransformError.GetExitCode);
+
+  LBase := EConfigError.Create('cfg');
+  try
+    Assert.AreEqual(ExitCodeConfigError, LBase.ExitCode);
+  finally
+    LBase.Free;
+  end;
+
+  LBase := EVersionFormatError.Create('ver');
+  try
+    Assert.AreEqual(ExitCodeVersionError, LBase.ExitCode);
+  finally
+    LBase.Free;
+  end;
+
+  LBase := EScannerError.Create('scan');
+  try
+    Assert.AreEqual(ExitCodeScannerError, LBase.ExitCode);
+  finally
+    LBase.Free;
+  end;
+
+  LBase := EXmlTransformError.Create('xml');
+  try
+    Assert.AreEqual(ExitCodeTransformError, LBase.ExitCode);
+  finally
+    LBase.Free;
+  end;
+
+  LBase := ETargetTransformError.Create('target');
+  try
+    Assert.AreEqual(ExitCodeTransformError, LBase.ExitCode);
+  finally
+    LBase.Free;
+  end;
 end;
 
 initialization

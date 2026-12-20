@@ -13,6 +13,20 @@ uses
 const
   /// <summary>Default maximum size (16 MiB) allowed when loading text, INI, template, or source files.</summary>
   DefaultMaxTextFileBytes = Int64(16 * 1024 * 1024);
+  /// <summary>Process exit code indicating successful execution.</summary>
+  ExitCodeSuccess: Byte = 0;
+  /// <summary>Process exit code for unexpected unhandled runtime or I/O errors.</summary>
+  ExitCodeUnexpectedError: Byte = 1;
+  /// <summary>Process exit code for invalid CLI command syntax or option conflicts.</summary>
+  ExitCodeCliArgumentError: Byte = 2;
+  /// <summary>Process exit code for master or target INI configuration failures.</summary>
+  ExitCodeConfigError: Byte = 3;
+  /// <summary>Process exit code for version file format, timestamp, or overflow errors.</summary>
+  ExitCodeVersionError: Byte = 4;
+  /// <summary>Process exit code for source scanning or glob resolution errors.</summary>
+  ExitCodeScannerError: Byte = 5;
+  /// <summary>Process exit code for XML template or target artifact transformation errors.</summary>
+  ExitCodeTransformError: Byte = 6;
 
 type
   /// <summary>Logging severity levels supported across VersionManager components.</summary>
@@ -34,7 +48,16 @@ type
   TCliAction = (caNone, caHelp, caGenerate, caBump, caValidate);
 
   /// <summary>Base exception for all VersionManager domain and operational failures.</summary>
-  EVersionManagerError = class(Exception);
+  EVersionManagerError = class(Exception)
+  private
+    // Instance getter delegates to virtual class method so E.ExitCode works polymorphically.
+    function ReadExitCode: Byte; inline;
+  public
+    /// <summary>Returns the deterministic process exit code associated with this exception class.</summary>
+    class function GetExitCode: Byte; virtual;
+    /// <summary>Deterministic process exit code for this exception instance.</summary>
+    property ExitCode: Byte read ReadExitCode;
+  end;
 
   /// <summary>Raised when master or target INI configuration is missing, malformed, or invalid.</summary>
   EConfigError = class(EVersionManagerError)
@@ -45,6 +68,7 @@ type
   public
     constructor Create(const AMessage: string; const AConfigPath: string = '';
       const ASectionName: string = ''; const AKeyName: string = '');
+    class function GetExitCode: Byte; override;
     property ConfigPath: string read FConfigPath;
     property SectionName: string read FSectionName;
     property KeyName: string read FKeyName;
@@ -58,6 +82,7 @@ type
   public
     constructor Create(const AMessage: string; const AFilePath: string = '';
       const AXmlPath: string = '');
+    class function GetExitCode: Byte; override;
     property FilePath: string read FFilePath;
     property XmlPath: string read FXmlPath;
   end;
@@ -68,6 +93,7 @@ type
     FFilePath: string;
   public
     constructor Create(const AMessage: string; const AFilePath: string = '');
+    class function GetExitCode: Byte; override;
     property FilePath: string read FFilePath;
   end;
 
@@ -77,6 +103,7 @@ type
     FRootPath: string;
   public
     constructor Create(const AMessage: string; const ARootPath: string = '');
+    class function GetExitCode: Byte; override;
     property RootPath: string read FRootPath;
   end;
 
@@ -88,6 +115,7 @@ type
   public
     constructor Create(const AMessage: string; const ATargetName: string = '';
       const ATargetPath: string = '');
+    class function GetExitCode: Byte; override;
     property TargetName: string read FTargetName;
     property TargetPath: string read FTargetPath;
   end;
@@ -386,6 +414,18 @@ type
 
 implementation
 
+{ EVersionManagerError }
+
+function EVersionManagerError.ReadExitCode: Byte;
+begin
+  Result := GetExitCode;
+end;
+
+class function EVersionManagerError.GetExitCode: Byte;
+begin
+  Result := ExitCodeUnexpectedError;
+end;
+
 { EConfigError }
 
 constructor EConfigError.Create(const AMessage, AConfigPath, ASectionName, AKeyName: string);
@@ -394,6 +434,11 @@ begin
   FConfigPath := AConfigPath;
   FSectionName := ASectionName;
   FKeyName := AKeyName;
+end;
+
+class function EConfigError.GetExitCode: Byte;
+begin
+  Result := ExitCodeConfigError;
 end;
 
 { EXmlTransformError }
@@ -405,12 +450,22 @@ begin
   FXmlPath := AXmlPath;
 end;
 
+class function EXmlTransformError.GetExitCode: Byte;
+begin
+  Result := ExitCodeTransformError;
+end;
+
 { EVersionFormatError }
 
 constructor EVersionFormatError.Create(const AMessage, AFilePath: string);
 begin
   inherited Create(AMessage);
   FFilePath := AFilePath;
+end;
+
+class function EVersionFormatError.GetExitCode: Byte;
+begin
+  Result := ExitCodeVersionError;
 end;
 
 { EScannerError }
@@ -421,6 +476,11 @@ begin
   FRootPath := ARootPath;
 end;
 
+class function EScannerError.GetExitCode: Byte;
+begin
+  Result := ExitCodeScannerError;
+end;
+
 { ETargetTransformError }
 
 constructor ETargetTransformError.Create(const AMessage, ATargetName, ATargetPath: string);
@@ -428,6 +488,11 @@ begin
   inherited Create(AMessage);
   FTargetName := ATargetName;
   FTargetPath := ATargetPath;
+end;
+
+class function ETargetTransformError.GetExitCode: Byte;
+begin
+  Result := ExitCodeTransformError;
 end;
 
 { TVersionInfo }
