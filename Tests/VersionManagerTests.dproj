@@ -109,6 +109,7 @@
         <DCCReference Include="..\Source\VersionManager.Targets.Delphi.pas"/>
         <DCCReference Include="..\Source\VersionManager.Targets.Lazarus.pas"/>
         <DCCReference Include="..\Source\VersionManager.Engine.pas"/>
+        <DCCReference Include="..\Source\VersionManager.Cli.pas"/>
         <DCCReference Include="VersionManager.Tests.Types.pas"/>
         <DCCReference Include="VersionManager.Tests.Logging.pas"/>
         <DCCReference Include="VersionManager.Tests.Config.pas"/>
@@ -119,6 +120,7 @@
         <DCCReference Include="VersionManager.Tests.Targets.Delphi.pas"/>
         <DCCReference Include="VersionManager.Tests.Targets.Lazarus.pas"/>
         <DCCReference Include="VersionManager.Tests.Engine.pas"/>
+        <DCCReference Include="VersionManager.Tests.Cli.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

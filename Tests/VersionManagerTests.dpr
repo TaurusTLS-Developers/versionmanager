@@ -26,6 +26,7 @@ uses
   VersionManager.Targets.Delphi in '..\Source\VersionManager.Targets.Delphi.pas',
   VersionManager.Targets.Lazarus in '..\Source\VersionManager.Targets.Lazarus.pas',
   VersionManager.Engine in '..\Source\VersionManager.Engine.pas',
+  VersionManager.Cli in '..\Source\VersionManager.Cli.pas',
   VersionManager.Tests.Types in 'VersionManager.Tests.Types.pas',
   VersionManager.Tests.Logging in 'VersionManager.Tests.Logging.pas',
   VersionManager.Tests.Config in 'VersionManager.Tests.Config.pas',
@@ -35,7 +36,8 @@ uses
   VersionManager.Tests.Targets in 'VersionManager.Tests.Targets.pas',
   VersionManager.Tests.Targets.Delphi in 'VersionManager.Tests.Targets.Delphi.pas',
   VersionManager.Tests.Targets.Lazarus in 'VersionManager.Tests.Targets.Lazarus.pas',
-  VersionManager.Tests.Engine in 'VersionManager.Tests.Engine.pas';
+  VersionManager.Tests.Engine in 'VersionManager.Tests.Engine.pas',
+  VersionManager.Tests.Cli in 'VersionManager.Tests.Cli.pas';
 
 {$IFNDEF TESTINSIGHT}
 var
