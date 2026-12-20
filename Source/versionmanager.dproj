@@ -229,6 +229,7 @@
         <DCCReference Include="VersionManager.Targets.Delphi.pas"/>
         <DCCReference Include="VersionManager.Targets.Lazarus.pas"/>
         <DCCReference Include="VersionManager.Engine.pas"/>
+        <DCCReference Include="VersionManager.Cli.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

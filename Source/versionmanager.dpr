@@ -17,16 +17,30 @@ uses
   VersionManager.Targets in 'VersionManager.Targets.pas',
   VersionManager.Targets.Delphi in 'VersionManager.Targets.Delphi.pas',
   VersionManager.Targets.Lazarus in 'VersionManager.Targets.Lazarus.pas',
-  VersionManager.Engine in 'VersionManager.Engine.pas';
+  VersionManager.Engine in 'VersionManager.Engine.pas',
+  VersionManager.Cli in 'VersionManager.Cli.pas';
 
+var
+  LArgs: TArray<string>;
+  I: Integer;
+  LApp: TCliApplication;
 begin
   try
-    { Entry point wired in Gate 5 (VersionManager.Cli) }
+    SetLength(LArgs, ParamCount);
+    for I := 1 to ParamCount do
+      LArgs[I - 1] := ParamStr(I);
+
+    LApp := TCliApplication.Create;
+    try
+      ExitCode := LApp.Run(LArgs);
+    finally
+      LApp.Free;
+    end;
   except
     on E: Exception do
     begin
       Writeln(ErrOutput, E.ClassName, ': ', E.Message);
-      Halt(1);
+      ExitCode := ExitCodeUnexpectedError;
     end;
   end;
 end.
