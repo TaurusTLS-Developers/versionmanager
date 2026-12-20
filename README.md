@@ -1,44 +1,177 @@
-# versionmanager
+# VersionManager
 
-versionmanager is an internal solution that manages the packages for the TaurusTLS project.  It does the following:
+`VersionManager` (`2.0.0`) is a standalone **Delphi** CLI and shared engine utility that deterministically generates **Delphi** (`.dproj`, `.groupproj`, `.dpk`, `.dspec`) and **Lazarus** (`.lpk`, `.lpi`) project/package files, Pascal version include (`.inc`) files, and optional read-only `version.txt` compatibility files from XML/text templates and INI configurations.
 
-- Reads a `configuration .ini` file for information about the packages including version information, product name, copyright, product name, and company name from the versionmanager.ini file in the configuation directory.
+It uses only the Delphi RTL and pure-Pascal `Xml.omnixmldom` (no third-party packages), supports `Win32`, `Win64`, and `Linux64` (with optional `OSX64`/`OSXARM64`), and carries no hardcoded dependencies on any consumer repository.
 
-- Increments the build number in the version information or if specified, uses a particular version.
+## Design & Tracking Documentation
 
-- Iterates through the files in a `Source` and `Source\Design` directory obtaining a run-time and design-time list of units.  For run-time files, the files listed in the `excludes.txt` are not included in the list.  For design-time packages, the file searched for a "`Register`" procedure which is noted in a third list.
+- High-Level Design: [Doc/Design/VersionManager_HLD.md](Doc/Design/VersionManager_HLD.md)
+- Detailed Design: [Doc/Design/VersionManager_DDD.md](Doc/Design/VersionManager_DDD.md)
+- CLI & Engine Detailed Design: [Doc/Design/VersionManager_CLI_DDD.md](Doc/Design/VersionManager_CLI_DDD.md)
+- Gate Exit Criteria: [Doc/Design/Exit_Criteria.md](Doc/Design/Exit_Criteria.md)
+- Project Tracker: [Doc/Design/Project_Tracker.md](Doc/Design/Project_Tracker.md)
 
-- Replaces a specific string with a properly formatted list of files for particular formats.
+## Building & Testing
 
-- Replaces particular string with information about the packages that was obtained earlier.  These files are written to the packages file system hierarchy.
+### Application (`Source/versionmanager.dpr` / `Source/versionmanager.dproj`)
+Compiled exclusively with Delphi (no FPC/Lazarus tool build):
 
-- Writes a new `TaurusTLS_Vers.inc` file in the Source directory with version information and package information that appears in the Lazaurus or RAD Studio IDE's.
+```text
+# Win32
+dcc32.exe -B -Q -W+ -H+ -E"Temp\Bin\Win32" -N0"Temp\DCU\Win32" Source\versionmanager.dpr
 
-- Writes the `version.txt` file in the root directory with the current date and time plus the followed by the package version.
+# Win64
+dcc64.exe -B -Q -W+ -H+ -E"Temp\Bin\Win64" -N0"Temp\DCU\Win64" Source\versionmanager.dpr
 
-- Updates the `versionmanager.ini` file.
-
-## Parameters
-
-1. Configuration files directory.  This includes the `versionmanager.ini` file and `excludes.txt` files.
-
-2. On optional version number in the form, `major.minor.release.build`.
-
-   ## Sample versionmanager.ini file
-
+# Linux64 (requires installed Linux64 SDK)
+dcclinux64.exe -B -Q -W+ -H+ --syslibroot:"<ubuntu-sdk>" --libpath:"<bds>\lib\linux64\release;<sdk-lib-paths>" -E"Temp\Bin\Linux64" -N0"Temp\DCU\Linux64" Source\versionmanager.dpr
 ```
-[path]
-Root_Source_Dir=C:\project\root
-Templates_Dir=C:\project\templates
+
+### Automated Tests (`Tests/VersionManagerTests.dpr` / `Tests/VersionManagerTests.dproj`)
+Uses **DUnitX 2.0.1** (via `$(DUNITX)` or `-U"<path-to-DUnitX>\Source;Source"`). Verified on **Win32**, **Win64**, and **Linux64 (`wsl -d CI`)** with zero warnings, zero hints, and zero memory leaks.
+
+## CLI Usage
+
+```text
+versionmanager <command> [options]
+```
+
+### Commands
+
+| Command | Aliases | Behavior |
+| :--- | :--- | :--- |
+| `generate` | *(none)* | Loads config and version, scans units/forms/resources per target, writes version `.inc` / `version.txt` artifacts, and transforms matching targets. |
+| `bump` | *(none)* | Increments the version monotonically in `version.ini` (`Build` by default; `High(Word)` / `65535` overflows into `Release`), updates configured version artifacts, and optionally regenerates targets (`--generate`). |
+| `validate` | *(none)* | Read-only check of master/target INIs, `version.ini`, template existence/size limits, transformer resolution, and source scanning without writing files. |
+| `help` | `--help`, `-h`, `/?` | Displays usage text, options, and exit codes (`0`). Passing no arguments also shows help. |
+| `version` | `--version` | Displays the tool version banner (`VersionManager 2.0.0`) and exits `0`. |
+
+### Options
+
+Long flags accept `--flag value` or `--flag=value`; short flags accept `-f value` or `-f=value`. List flags accept comma-separated and/or repeated values (empty segments such as `--target A,` are rejected; duplicates are deduplicated case-insensitively).
+
+| Long Flag | Short | Value | Commands | Default / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `--workspace` | `-w` | `<dir>` | `generate`, `bump`, `validate` | Current working directory |
+| `--config` | `-c` | `<file>` | `generate`, `bump`, `validate` | `<workspace>/versionmanager.ini` |
+| `--target` | `-t` | `<list>` | `generate`, `validate`, `bump --generate` | All discovered targets |
+| `--exclude-target` | `-x` | `<list>` | `generate`, `validate`, `bump --generate` | None |
+| `--include` | `-i` | `<list>` | `generate`, `validate`, `bump --generate` | Extra unit include globs |
+| `--exclude` | `-e` | `<list>` | `generate`, `validate`, `bump --generate` | Extra unit exclude globs |
+| `--major` | *(none)* | *(flag)* | `bump` | Increment `Major`, reset `Minor := 0`, advance `Release.Build` |
+| `--minor` | *(none)* | *(flag)* | `bump` | Increment `Minor`, advance `Release.Build` |
+| `--generate` | *(none)* | *(flag)* | `bump` | Run target generation immediately after bumping |
+| `--dry-run` | `-n` | *(flag)* | `generate`, `bump` | Preview actions without writing any files |
+| `--verbose` | `-v` | *(flag)* | `generate`, `bump`, `validate` | Enable `DEBUG` console logging |
+| `--quiet` | `-q` | *(flag)* | `generate`, `bump`, `validate` | Show `WARN` and `ERROR` console logs only |
+| `--log-file` | `-l` | `<file>` | `generate`, `bump`, `validate` | Write UTF-8 ISO-8601 UTC logs to file (in addition to console) |
+| `--help` | `-h`, `/?` | *(flag)* | any | Show help message |
+| `--version` | *(none)* | *(flag)* | standalone | Show tool version banner |
+
+Conflict rules: `--major` and `--minor` cannot be combined; `--verbose` and `--quiet` cannot be combined; `--major`, `--minor`, and `--generate` apply only to `bump`; `--dry-run` is rejected on `validate`; filter flags on `bump` require `--generate`.
+
+### Exit Codes
+
+| Code | Meaning |
+| :---: | :--- |
+| `0` | Success |
+| `1` | Unexpected / unhandled error |
+| `2` | CLI argument or usage error |
+| `3` | Configuration error |
+| `4` | Version format, timestamp, or overflow error |
+| `5` | Source scanner error |
+| `6` | XML or target transformation error |
+
+### Examples
+
+```text
+# Validate configs, templates, and source scanning without writing files
+versionmanager validate --workspace . --config versionmanager.ini --verbose
+
+# Generate all targets in CI or locally
+versionmanager generate -w . -c versionmanager.ini --log-file Temp/generate.log
+
+# Generate selected targets with an extra exclusion glob (dry run)
+versionmanager generate -w . -t Pkg_RT,Pkg_DT -e "Source/Experimental/*.pas" --dry-run
+
+# Bump build number and regenerate all targets in one step
+versionmanager bump -w . -c versionmanager.ini --generate
+
+# Bump minor version without regenerating project files yet
+versionmanager bump --minor -w . -c versionmanager.ini
+```
+
+## Configuration & Version Schemas
+
+Paths accept both `/` and `\` (normalized to the host OS separator at runtime) and spaces do not require quoting in INI files. Generated target paths use canonical IDE separators (`\` for Delphi, `/` for Lazarus). Source scanning uses UTF-8 with BOM detection and falls back cleanly to ASCII for legacy ANSI Pascal/form files.
+
+### Master Configuration (`versionmanager.ini`)
+
+```ini
+[Repository]
+VersionFile=version.ini
+VersionCompatFile=version.txt
+VersionIncludeFile=Source/Product_Vers.inc
+VersionIncludeTemplate=templates/Product_Vers.inc.template
+TemplatesDir=templates
+TargetsConfigDir=targets
+
+[Scanner]
+ExcludedDirs=.git;.svn;__history;__recovery;Temp;backup;lib;bin;DCU;dcu
+```
+
+### Authoritative Version Source (`version.ini`) & Compatibility Output (`version.txt`)
+
+`version.ini` is the authoritative source of truth (`LastChange` is stored in UTC ISO-8601 format):
+
+```ini
 [Version]
-major=1
-minor=1
-release=0
-build=62
-[Company]
-Name=TaurusTLS Developers
-[Copyright]
-Notice=Copyright (c) 2026 TaurusTLS Developers.  All Rights Reserved.
-[Product]
-Name=TaurusTLS
+Product=TaurusTLS
+Major=1
+Minor=1
+Release=0
+Build=61
+LastChange=2026-12-19T00:00:00Z
+```
+
+When `VersionCompatFile` is configured, a read-only `version.txt` is generated automatically (`# Auto-generated file, do not edit`).
+
+### Unified Per-Target Configuration (`targets/*.ini`)
+
+```ini
+[Target]
+Name=MyPackage_RT
+Kind=dproj                ; dproj | groupproj | dpk | lpk | lpi | dspec
+Template=templates/MyPackage_RT.dproj
+Output=Packages/Delphi/MyPackage_RT.dproj
+PackageType=RunTime       ; RunTime | DesignTime | Application
+
+[Units]
+Include=Source/*.pas;Source/Core/*.pas
+Exclude=Source/Design/*.pas
+AutoDetectForms=true
+
+[Forms]
+Include=
+Exclude=
+
+[Resources]
+Delphi.Include=Source/Design/*.dcr
+Delphi.Exclude=
+Lazarus.Include=Source/Design/*.lrs
+Lazarus.Exclude=
+
+[Dependencies]
+Items=rtl;inet
+
+[Compiler.Common]
+Defines=PROJECT_DEFINE
+SearchPaths=Source;Source/Core
+
+[Compiler.Debug]
+Defines=DEBUG
+
+[Compiler.Release]
+Defines=RELEASE
 ```
