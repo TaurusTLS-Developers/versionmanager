@@ -45,6 +45,9 @@ type
 
     [Test]
     procedure SourceScanner_ResolveFiles_RejectsMissingWorkspaceAndOversizedDesignUnit;
+
+    [Test]
+    procedure Scanner_ResolveFiles_HandlesLegacyAnsiPascalAndFormFiles;
   end;
 
 implementation
@@ -329,6 +332,71 @@ begin
           LResolved.Free;
         end,
         EScannerError);
+    finally
+      LScanner.Free;
+    end;
+  finally
+    LTarget.Free;
+    LMaster.Free;
+  end;
+end;
+
+procedure TVersionManagerScannerTests.Scanner_ResolveFiles_HandlesLegacyAnsiPascalAndFormFiles;
+var
+  LPasDir: string;
+  LPasBytes: TBytes;
+  LDfmBytes: TBytes;
+  LMaster: TMasterConfig;
+  LTarget: TTargetConfig;
+  LScanner: TSourceScanner;
+  LResolved: TResolvedTargetFiles;
+begin
+  LPasDir := TPath.Combine(FTempDir, 'Source' + TPath.DirectorySeparatorChar + 'Design');
+  TDirectory.CreateDirectory(LPasDir);
+
+  // Raw $A9 (Windows-1252/Latin-1 copyright sign) is invalid UTF-8 and triggers EEncodingError.
+  LPasBytes := Concat(
+    TEncoding.ASCII.GetBytes('// '),
+    TBytes.Create($A9),
+    TEncoding.ASCII.GetBytes(' 2026 Legacy' + sLineBreak +
+      'unit LegacyReg;' + sLineBreak +
+      'interface' + sLineBreak +
+      'procedure Register;' + sLineBreak +
+      'implementation' + sLineBreak +
+      'procedure Register; begin end;' + sLineBreak +
+      'end.' + sLineBreak));
+  TFile.WriteAllBytes(TPath.Combine(LPasDir, 'LegacyReg.pas'), LPasBytes);
+
+  LDfmBytes := Concat(
+    TEncoding.ASCII.GetBytes('object AboutDlg: TAboutDlg' + sLineBreak +
+      '  Caption = '''),
+    TBytes.Create($A9),
+    TEncoding.ASCII.GetBytes(' Demo''' + sLineBreak +
+      'end' + sLineBreak));
+  TFile.WriteAllBytes(TPath.Combine(LPasDir, 'LegacyReg.dfm'), LDfmBytes);
+
+  LMaster := TMasterConfig.Create;
+  LTarget := TTargetConfig.Create;
+  try
+    LMaster.WorkspaceRoot := FTempDir;
+    LTarget.Name := 'LegacyDsgn';
+    LTarget.Kind := tkDproj;
+    LTarget.Toolchain := tcDelphi;
+    LTarget.PackageType := ptDesignTime;
+    LTarget.UnitIncludes.Add('Source/Design/*.pas');
+    LTarget.AutoDetectForms := True;
+
+    LScanner := TSourceScanner.Create(LMaster);
+    try
+      LResolved := LScanner.ResolveFiles(LTarget);
+      try
+        Assert.AreEqual(1, LResolved.Units.Count);
+        Assert.IsTrue(LResolved.Units[0].HasRegisterProc);
+        Assert.AreEqual('AboutDlg', LResolved.Units[0].FormName);
+        Assert.AreEqual('TAboutDlg', LResolved.Units[0].FormType);
+      finally
+        LResolved.Free;
+      end;
     finally
       LScanner.Free;
     end;

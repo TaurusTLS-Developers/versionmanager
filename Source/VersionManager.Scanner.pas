@@ -336,33 +336,20 @@ end;
 
 procedure TSourceScanner.TryReadFormHeader(const AFullPath: string;
   out AFormName, AFormType: string);
-var
-  LSize: Int64;
-  LStream: TFileStream;
-  LFirstByte: Byte;
-  LReader: TStreamReader;
-  LLine: string;
-  LRest: string;
-  LColonPos: Integer;
-  LLinesChecked: Integer;
-begin
-  AFormName := '';
-  AFormType := '';
 
-  LSize := TFile.GetSize(AFullPath);
-  if (LSize = 0) or ((FMaxFileSizeBytes > 0) and (LSize > FMaxFileSizeBytes)) then
-    Exit;
-
-  LStream := TFileStream.Create(AFullPath, fmOpenRead or fmShareDenyWrite);
-  try
-    // Binary Delphi DFM files begin with $FF ('TPF0' header).
-    if LStream.Read(LFirstByte, 1) <> 1 then
-      Exit;
-    if LFirstByte = $FF then
-      Exit;
-    LStream.Position := 0;
-
-    LReader := TStreamReader.Create(LStream, TEncoding.UTF8, True);
+  procedure ScanWithEncoding(AStream: TStream; AEncoding: TEncoding;
+    ADetectBom: Boolean);
+  var
+    LReader: TStreamReader;
+    LLine: string;
+    LRest: string;
+    LColonPos: Integer;
+    LLinesChecked: Integer;
+  begin
+    AFormName := '';
+    AFormType := '';
+    AStream.Position := 0;
+    LReader := TStreamReader.Create(AStream, AEncoding, ADetectBom);
     try
       LLinesChecked := 0;
       while (not LReader.EndOfStream) and (LLinesChecked < 8) do
@@ -390,31 +377,53 @@ begin
     finally
       LReader.Free;
     end;
+  end;
+
+var
+  LSize: Int64;
+  LStream: TFileStream;
+  LFirstByte: Byte;
+begin
+  AFormName := '';
+  AFormType := '';
+
+  LSize := TFile.GetSize(AFullPath);
+  if (LSize = 0) or ((FMaxFileSizeBytes > 0) and (LSize > FMaxFileSizeBytes)) then
+    Exit;
+
+  LStream := TFileStream.Create(AFullPath, fmOpenRead or fmShareDenyWrite);
+  try
+    // Binary Delphi DFM files begin with $FF ('TPF0' header).
+    if LStream.Read(LFirstByte, 1) <> 1 then
+      Exit;
+    if LFirstByte = $FF then
+      Exit;
+
+    try
+      ScanWithEncoding(LStream, TEncoding.UTF8, True);
+    except
+      on EEncodingError do
+        // Fall back to ASCII for legacy ANSI forms; TEncoding.ANSI aliases UTF-8 on Linux.
+        ScanWithEncoding(LStream, TEncoding.ASCII, False);
+    end;
   finally
     LStream.Free;
   end;
 end;
 
 function TSourceScanner.HasRegisterProcedure(const AFullPath: string): Boolean;
-var
-  LSize: Int64;
-  LStream: TFileStream;
-  LReader: TStreamReader;
-  LLine: string;
-  LRest: string;
-  LNextChar: Char;
-begin
-  LSize := TFile.GetSize(AFullPath);
-  if (FMaxFileSizeBytes > 0) and (LSize > FMaxFileSizeBytes) then
-    raise EScannerError.Create(
-      Format('Pascal unit "%s" exceeds maximum allowed size (%d > %d bytes)',
-        [AFullPath, LSize, FMaxFileSizeBytes]),
-      AFullPath);
 
-  Result := False;
-  LStream := TFileStream.Create(AFullPath, fmOpenRead or fmShareDenyWrite);
-  try
-    LReader := TStreamReader.Create(LStream, TEncoding.UTF8, True);
+  function ScanWithEncoding(AStream: TStream; AEncoding: TEncoding;
+    ADetectBom: Boolean): Boolean;
+  var
+    LReader: TStreamReader;
+    LLine: string;
+    LRest: string;
+    LNextChar: Char;
+  begin
+    Result := False;
+    AStream.Position := 0;
+    LReader := TStreamReader.Create(AStream, AEncoding, ADetectBom);
     try
       while not LReader.EndOfStream do
       begin
@@ -440,6 +449,28 @@ begin
       end;
     finally
       LReader.Free;
+    end;
+  end;
+
+var
+  LSize: Int64;
+  LStream: TFileStream;
+begin
+  LSize := TFile.GetSize(AFullPath);
+  if (FMaxFileSizeBytes > 0) and (LSize > FMaxFileSizeBytes) then
+    raise EScannerError.Create(
+      Format('Pascal unit "%s" exceeds maximum allowed size (%d > %d bytes)',
+        [AFullPath, LSize, FMaxFileSizeBytes]),
+      AFullPath);
+
+  LStream := TFileStream.Create(AFullPath, fmOpenRead or fmShareDenyWrite);
+  try
+    try
+      Result := ScanWithEncoding(LStream, TEncoding.UTF8, True);
+    except
+      on EEncodingError do
+        // Fall back to ASCII for legacy ANSI comments; TEncoding.ANSI aliases UTF-8 on Linux.
+        Result := ScanWithEncoding(LStream, TEncoding.ASCII, False);
     end;
   finally
     LStream.Free;
