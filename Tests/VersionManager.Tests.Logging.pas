@@ -235,6 +235,8 @@ begin
     end,
     EConfigError);
 
+  {$IFDEF MSWINDOWS}
+  // '<' and '>' are invalid on Windows but legal filename characters on POSIX.
   Assert.WillRaise(
     procedure
     var
@@ -244,6 +246,7 @@ begin
       LBad.Free;
     end,
     EConfigError);
+  {$ENDIF}
 end;
 
 procedure TVersionManagerLoggingTests.CompositeLogger_FansOutRespectingChildMinLevelAndOwnsChildren;

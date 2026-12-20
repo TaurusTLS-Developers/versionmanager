@@ -222,7 +222,7 @@ begin
     LTarget.Kind := tkGroupProj;
     LTarget.TemplatePath := 'templates/All.groupproj';
     LTarget.OutputPath := 'Packages/All.groupproj';
-    LOutputPath := TPath.Combine(FTempDir, 'Packages\All.groupproj');
+    LOutputPath := TPath.Combine(FTempDir, TPath.Combine('Packages', 'All.groupproj'));
     LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1, 1.0);
 
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, True);

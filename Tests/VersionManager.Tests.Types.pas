@@ -524,12 +524,15 @@ begin
     end,
     EConfigError);
 
+  {$IFDEF MSWINDOWS}
+  // '<' and '>' are invalid on Windows but legal filename characters on POSIX.
   Assert.WillRaise(
     procedure
     begin
       TPathHelper.NormalizeHostPath('bad<path>.ini');
     end,
     EConfigError);
+  {$ENDIF}
 end;
 
 procedure TVersionManagerTypesTests.PathHelper_FormatTargetPath_AppliesToolchainSeparator(
