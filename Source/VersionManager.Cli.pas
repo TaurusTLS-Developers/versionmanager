@@ -525,111 +525,155 @@ end;
 function TCmdLineParser.Parse(const AArgs: TArray<string>): TParsedCmdLine;
 var
   LCommand: TCmdCommandDef;
+  LUsedOptions: TList<TCmdOptionDef>;
+  LUsedFlags: TStringList;
   I: Integer;
+  J: Integer;
   LToken: string;
   LFlagName: string;
   LInlineValue: string;
   LHasInlineValue: Boolean;
   LOption: TCmdOptionDef;
   LValue: string;
+  LCommandNames: TArray<string>;
 begin
   Result := TParsedCmdLine.Create;
+  LUsedOptions := TList<TCmdOptionDef>.Create;
+  LUsedFlags := TStringList.Create;
   try
-    if Length(AArgs) = 0 then
-    begin
-      if FHelpCommandName.IsEmpty then
-        raise ECliArgumentError.Create('No command specified');
-      Result.SetCommandName(FHelpCommandName);
-      Exit;
-    end;
-
-    LToken := AArgs[0].Trim;
-    LCommand := FindCommand(LToken);
-    if not Assigned(LCommand) then
-      raise ECliArgumentError.CreateFmt('Unknown command "%s"', [LToken]);
-
-    Result.SetCommandName(LCommand.Name);
-    if not LCommand.AcceptsOptions then
-    begin
-      if Length(AArgs) > 1 then
+    try
+      if Length(AArgs) = 0 then
       begin
-        SplitFlagToken(AArgs[1], LFlagName, LInlineValue, LHasInlineValue);
-        if IsHelpFlag(LFlagName) and not FHelpCommandName.IsEmpty then
-        begin
-          Result.SetCommandName(FHelpCommandName);
-          Exit;
-        end;
-        raise ECliArgumentError.CreateFmt(
-          'Unexpected argument "%s" after "%s"', [AArgs[1], LToken]);
-      end;
-      Exit;
-    end;
-
-    I := 1;
-    while I <= High(AArgs) do
-    begin
-      LToken := AArgs[I];
-      if not LToken.StartsWith('-') and not IsHelpFlag(LToken) then
-      begin
-        if FAllowPositionals then
-        begin
-          Result.AddPositional(LToken);
-          Inc(I);
-          Continue;
-        end;
-        raise ECliArgumentError.CreateFmt('Unexpected positional argument "%s"',
-          [LToken]);
-      end;
-
-      SplitFlagToken(LToken, LFlagName, LInlineValue, LHasInlineValue);
-
-      if not FHelpCommandName.IsEmpty and IsHelpFlag(LFlagName) then
-      begin
-        if LHasInlineValue then
-          raise ECliArgumentError.CreateFmt('Flag "%s" does not accept a value',
-            [LFlagName]);
+        if FHelpCommandName.IsEmpty then
+          raise ECliArgumentError.Create('No command specified');
         Result.SetCommandName(FHelpCommandName);
         Exit;
       end;
 
-      LOption := FindOptionByFlag(LFlagName);
-      if not Assigned(LOption) then
-        raise ECliArgumentError.CreateFmt('Unknown flag "%s"', [LFlagName]);
+      LCommand := nil;
+      I := 0;
+      while I <= High(AArgs) do
+      begin
+        LToken := AArgs[I];
+        SplitFlagToken(LToken, LFlagName, LInlineValue, LHasInlineValue);
 
-      if not LOption.IsAllowedForCommand(LCommand.Name) then
-        raise ECliArgumentError.CreateFmt(
-          'Flag "%s" is not valid with command "%s"',
-          [LFlagName, LCommand.Name]);
+        if (not FHelpCommandName.IsEmpty) and IsHelpFlag(LFlagName) then
+        begin
+          if LHasInlineValue then
+            raise ECliArgumentError.CreateFmt(
+              'Flag "%s" does not accept a value', [LFlagName]);
+          Result.SetCommandName(FHelpCommandName);
+          Exit;
+        end;
 
-      case LOption.ValueKind of
-        ovkFlag:
+        if LToken.StartsWith('-') then
+        begin
+          LOption := FindOptionByFlag(LFlagName);
+          if not Assigned(LOption) then
           begin
-            if LHasInlineValue then
-              raise ECliArgumentError.CreateFmt(
-                'Flag "%s" does not accept a value', [LFlagName]);
-            if Result.HasOption(LOption.Name) then
-              raise ECliArgumentError.CreateFmt(
-                'Flag "%s" was specified more than once', [LFlagName]);
-            Result.AddOptionPresence(LOption.Name);
+            // Allow flag-style command aliases (e.g. --version) before a command is selected.
+            if (not Assigned(LCommand)) and (not LHasInlineValue) then
+            begin
+              LCommand := FindCommand(LToken.Trim);
+              if Assigned(LCommand) then
+              begin
+                Result.SetCommandName(LCommand.Name);
+                Inc(I);
+                Continue;
+              end;
+            end;
+            raise ECliArgumentError.CreateFmt('Unknown flag "%s"', [LFlagName]);
           end;
-        ovkSingleValue:
-          begin
-            if Result.HasOption(LOption.Name) then
-              raise ECliArgumentError.CreateFmt(
-                'Flag "%s" was specified more than once', [LFlagName]);
-            LValue := ConsumeValue(AArgs, I, LFlagName, LInlineValue,
-              LHasInlineValue);
-            Result.AddOptionValue(LOption.Name, LValue, False);
+
+          case LOption.ValueKind of
+            ovkFlag:
+              begin
+                if LHasInlineValue then
+                  raise ECliArgumentError.CreateFmt(
+                    'Flag "%s" does not accept a value', [LFlagName]);
+                if Result.HasOption(LOption.Name) then
+                  raise ECliArgumentError.CreateFmt(
+                    'Flag "%s" was specified more than once', [LFlagName]);
+                Result.AddOptionPresence(LOption.Name);
+              end;
+            ovkSingleValue:
+              begin
+                if Result.HasOption(LOption.Name) then
+                  raise ECliArgumentError.CreateFmt(
+                    'Flag "%s" was specified more than once', [LFlagName]);
+                LValue := ConsumeValue(AArgs, I, LFlagName, LInlineValue,
+                  LHasInlineValue);
+                Result.AddOptionValue(LOption.Name, LValue, False);
+              end;
+            ovkListValue:
+              begin
+                LValue := ConsumeValue(AArgs, I, LFlagName, LInlineValue,
+                  LHasInlineValue);
+                AppendListValues(Result, LOption, LValue, LFlagName);
+              end;
           end;
-        ovkListValue:
-          begin
-            LValue := ConsumeValue(AArgs, I, LFlagName, LInlineValue,
-              LHasInlineValue);
-            AppendListValues(Result, LOption, LValue, LFlagName);
-          end;
+
+          LUsedOptions.Add(LOption);
+          LUsedFlags.Add(LFlagName);
+        end
+        else if not Assigned(LCommand) then
+        begin
+          LCommand := FindCommand(LToken.Trim);
+          if not Assigned(LCommand) then
+            raise ECliArgumentError.CreateFmt('Unknown command "%s"',
+              [LToken.Trim]);
+          Result.SetCommandName(LCommand.Name);
+        end
+        else if not LCommand.AcceptsOptions then
+          raise ECliArgumentError.CreateFmt(
+            'Unexpected argument "%s" after "%s"', [LToken, LCommand.Name])
+        else if FAllowPositionals then
+          Result.AddPositional(LToken)
+        else
+          raise ECliArgumentError.CreateFmt(
+            'Unexpected positional argument "%s"', [LToken]);
+
+        Inc(I);
       end;
 
-      Inc(I);
+      if not Assigned(LCommand) then
+      begin
+        if FCommands.Count > 0 then
+        begin
+          SetLength(LCommandNames, FCommands.Count);
+          for J := 0 to FCommands.Count - 1 do
+            LCommandNames[J] := FCommands[J].Name;
+          raise ECliArgumentError.CreateFmt('Missing command (expected: %s)',
+            [string.Join(', ', LCommandNames)]);
+        end;
+        raise ECliArgumentError.Create('Missing command');
+      end;
+
+      // Validate option/command compatibility after all tokens are parsed so flags may precede the command.
+      if not LCommand.AcceptsOptions then
+      begin
+        if LUsedOptions.Count > 0 then
+          raise ECliArgumentError.CreateFmt(
+            'Flag "%s" is not valid with command "%s"',
+            [LUsedFlags[0], LCommand.Name]);
+        if Length(Result.GetPositionals) > 0 then
+          raise ECliArgumentError.CreateFmt(
+            'Unexpected argument "%s" after "%s"',
+            [Result.GetPositionals[0], LCommand.Name]);
+      end
+      else
+      begin
+        for J := 0 to LUsedOptions.Count - 1 do
+        begin
+          if not LUsedOptions[J].IsAllowedForCommand(LCommand.Name) then
+            raise ECliArgumentError.CreateFmt(
+              'Flag "%s" is not valid with command "%s"',
+              [LUsedFlags[J], LCommand.Name]);
+        end;
+      end;
+    finally
+      LUsedFlags.Free;
+      LUsedOptions.Free;
     end;
   except
     Result.Free;
@@ -658,6 +702,7 @@ var
   LOpt: TCmdOptionDef;
   LLabel: string;
   LHelpFlagsText: string;
+  LColWidth: Integer;
 begin
   LLines := TStringList.Create;
   try
@@ -684,17 +729,31 @@ begin
 
     if (FOptions.Count > 0) or (Length(FHelpFlags) > 0) then
     begin
-      LLines.Add('Options:');
+      // Expand option label column dynamically so longer typed placeholders stay aligned.
+      LColWidth := 28;
       for LOpt in FOptions do
       begin
         LLabel := FormatOptionLabel(LOpt);
-        LLines.Add(Format('  %-28s  %s', [LLabel, LOpt.Description]));
+        if Length(LLabel) > LColWidth then
+          LColWidth := Length(LLabel);
       end;
       if Length(FHelpFlags) > 0 then
       begin
         LHelpFlagsText := string.Join(', ', FHelpFlags);
-        LLines.Add(Format('  %-28s  %s', [LHelpFlagsText, 'Show help message']));
+        if Length(LHelpFlagsText) > LColWidth then
+          LColWidth := Length(LHelpFlagsText);
+      end
+      else
+        LHelpFlagsText := '';
+
+      LLines.Add('Options:');
+      for LOpt in FOptions do
+      begin
+        LLabel := FormatOptionLabel(LOpt);
+        LLines.Add(Format('  %-*s  %s', [LColWidth, LLabel, LOpt.Description]));
       end;
+      if not LHelpFlagsText.IsEmpty then
+        LLines.Add(Format('  %-*s  %s', [LColWidth, LHelpFlagsText, 'Show help message']));
     end;
 
     if not AFooter.IsEmpty then
@@ -742,19 +801,19 @@ begin
   FParser.RegisterOption('workspace', '--workspace', '-w', ovkSingleValue,
     '<dir>', 'Repository root directory (default: current directory)');
   FParser.RegisterOption('config', '--config', '-c', ovkSingleValue,
-    '<file>', 'Master INI config path (default: <workspace>/versionmanager.ini)');
+    '<file>', 'Master INI config file path (default: <workspace>/versionmanager.ini)');
   FParser.RegisterOption('target', '--target', '-t', ovkListValue,
-    '<list>', 'Include only listed target names (comma-separated/repeatable)',
+    '<name[,name...]>', 'Target [Target] Name values to include, not paths (comma-separated/repeatable)',
     ['generate', 'validate', 'bump']);
   FParser.RegisterOption('exclude-target', '--exclude-target', '-x',
-    ovkListValue, '<list>',
-    'Exclude listed target names (comma-separated/repeatable)',
+    ovkListValue, '<name[,name...]>',
+    'Target [Target] Name values to exclude (comma-separated/repeatable)',
     ['generate', 'validate', 'bump']);
   FParser.RegisterOption('include', '--include', '-i', ovkListValue,
-    '<list>', 'Extra unit include globs (comma-separated/repeatable)',
+    '<glob[,glob...]>', 'Extra unit include glob masks (e.g. Source/*.pas; comma-separated/repeatable)',
     ['generate', 'validate', 'bump']);
   FParser.RegisterOption('exclude', '--exclude', '-e', ovkListValue,
-    '<list>', 'Extra unit exclude globs (comma-separated/repeatable)',
+    '<glob[,glob...]>', 'Extra unit exclude glob masks (e.g. Source/Design/*.pas; comma-separated/repeatable)',
     ['generate', 'validate', 'bump']);
   FParser.RegisterOption('major', '--major', '', ovkFlag, '',
     'Increment Major version (bump only)', ['bump']);
@@ -769,7 +828,7 @@ begin
   FParser.RegisterOption('quiet', '--quiet', '-q', ovkFlag, '',
     'Show warnings and errors only');
   FParser.RegisterOption('log-file', '--log-file', '-l', ovkSingleValue,
-    '<file>', 'Write UTC ISO-8601 logs to file');
+    '<file>', 'Log output file path for UTC ISO-8601 logs');
 end;
 
 function TCliArgParser.NormalizeCliPath(const ARawValue,
@@ -914,6 +973,11 @@ end;
 function TCliArgParser.BuildUsageText: string;
 const
   CFooter =
+    'Examples:' + sLineBreak +
+    '  versionmanager generate -w . -c config/versionmanager.ini -t delphi_TaurusAll_groupproj' + sLineBreak +
+    '  versionmanager generate -w . -c config/versionmanager.ini -t delphi_dseattle_TaurusAll_groupproj,delphi_drio_TaurusAll_groupproj' + sLineBreak +
+    '  versionmanager bump --generate --dry-run -w . -c config/versionmanager.ini' + sLineBreak +
+    sLineBreak +
     'Exit Codes:' + sLineBreak +
     '  0  Success' + sLineBreak +
     '  1  Unexpected error' + sLineBreak +

@@ -53,6 +53,9 @@ type
     procedure Parser_InvalidArguments_RaiseECliArgumentError;
 
     [Test]
+    procedure Parser_OptionsBeforeCommand_ParsesOrReportsMissingCommand;
+
+    [Test]
     procedure CliApplication_Run_ExecutesValidateAndMapsExitCodes;
   end;
 
@@ -352,6 +355,83 @@ begin
   end;
 end;
 
+procedure TVersionManagerCliTests.Parser_OptionsBeforeCommand_ParsesOrReportsMissingCommand;
+var
+  LParser: TCliArgParser;
+  LRequest: TEngineRequest;
+  LShowVersion: Boolean;
+  LRaised: Boolean;
+begin
+  LParser := TCliArgParser.Create;
+  try
+    // Options before command are supported cleanly.
+    LRequest := LParser.Parse(['--workspace', FTempDir, 'bump'], LShowVersion);
+    try
+      Assert.IsFalse(LShowVersion);
+      Assert.AreEqual(caBump, LRequest.Action);
+      Assert.AreEqual(TPathHelper.NormalizeHostPath(FTempDir), LRequest.WorkspaceDir);
+    finally
+      LRequest.Free;
+    end;
+
+    LRequest := LParser.Parse(['-w', FTempDir, '-v', 'generate', '-t', 'PkgA'],
+      LShowVersion);
+    try
+      Assert.IsFalse(LShowVersion);
+      Assert.AreEqual(caGenerate, LRequest.Action);
+      Assert.IsTrue(LRequest.Verbose);
+      Assert.AreEqual(1, LRequest.Overrides.TargetFilter.Count);
+      Assert.AreEqual('PkgA', LRequest.Overrides.TargetFilter[0]);
+    finally
+      LRequest.Free;
+    end;
+
+    LRequest := LParser.Parse(['-w', FTempDir, '--help'], LShowVersion);
+    try
+      Assert.AreEqual(caHelp, LRequest.Action);
+    finally
+      LRequest.Free;
+    end;
+
+    // Options without any command report Missing command explicitly.
+    LRaised := False;
+    try
+      LRequest := LParser.Parse(['-w', FTempDir], LShowVersion);
+      LRequest.Free;
+    except
+      on E: ECliArgumentError do
+      begin
+        LRaised := True;
+        Assert.IsTrue(E.Message.Contains('Missing command'));
+      end;
+    end;
+    Assert.IsTrue(LRaised);
+
+    // Command-restricted flags and no-option commands are still validated after full parse.
+    Assert.WillRaise(
+      procedure
+      var
+        LReq: TEngineRequest;
+      begin
+        LReq := LParser.Parse(['--major', 'generate'], LShowVersion);
+        LReq.Free;
+      end,
+      ECliArgumentError);
+
+    Assert.WillRaise(
+      procedure
+      var
+        LReq: TEngineRequest;
+      begin
+        LReq := LParser.Parse(['-w', FTempDir, 'version'], LShowVersion);
+        LReq.Free;
+      end,
+      ECliArgumentError);
+  finally
+    LParser.Free;
+  end;
+end;
+
 procedure TVersionManagerCliTests.CliApplication_Run_ExecutesValidateAndMapsExitCodes;
 var
   LApp: TSilentCliApplication;
@@ -361,6 +441,11 @@ begin
   try
     Assert.AreEqual(ExitCodeSuccess, LApp.Run(['--help']));
     Assert.IsTrue(LApp.StdOutText.Contains('Usage:'));
+    Assert.IsTrue(LApp.StdOutText.Contains('<dir>'));
+    Assert.IsTrue(LApp.StdOutText.Contains('<file>'));
+    Assert.IsTrue(LApp.StdOutText.Contains('<name[,name...]>'));
+    Assert.IsTrue(LApp.StdOutText.Contains('<glob[,glob...]>'));
+    Assert.IsTrue(LApp.StdOutText.Contains('Examples:'));
 
     Assert.AreEqual(ExitCodeSuccess, LApp.Run(['--version']));
     Assert.IsTrue(LApp.StdOutText.Contains(ToolVersionText));
