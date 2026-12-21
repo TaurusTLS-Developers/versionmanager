@@ -194,6 +194,7 @@ type
     FKind: TTargetKind;
     FToolchain: TToolchainKind;
     FPackageType: TPackageType;
+    FLibSuffix: string;
     FTemplatePath: string;
     FOutputPath: string;
     FUnitIncludes: TStringList;
@@ -217,6 +218,8 @@ type
     property Kind: TTargetKind read FKind write FKind;
     property Toolchain: TToolchainKind read FToolchain write FToolchain;
     property PackageType: TPackageType read FPackageType write FPackageType;
+    /// <summary>Optional Delphi package suffix: empty omits suffix, "auto" uses AUTO/$(Auto), otherwise explicit version suffix.</summary>
+    property LibSuffix: string read FLibSuffix write FLibSuffix;
     property TemplatePath: string read FTemplatePath write FTemplatePath;
     property OutputPath: string read FOutputPath write FOutputPath;
     property UnitIncludes: TStringList read FUnitIncludes;

@@ -26,6 +26,8 @@ type
     procedure UpdateVersionInfo(const ADoc: IXMLDocument;
       const AVersion: TVersionInfo; const AOldBaseName: string = '';
       const ANewBaseName: string = '');
+    procedure UpdateDllSuffix(const ADoc: IXMLDocument;
+      const ALibSuffix: string);
     function FindUnitsItemGroup(const ARoot: IXMLNode): IXMLNode;
     procedure UpdateDependencies(const AItemGroup: IXMLNode;
       AContext: TTransformContext);
@@ -71,6 +73,7 @@ type
       AMaxBytes: Int64): string;
     function UpdatePackageName(const ASource, AOutputPath,
       ATargetName: string): string;
+    function UpdateLibSuffix(const ASource, ALibSuffix: string): string;
     function UpdateRequires(const ASource: string;
       AContext: TTransformContext): string;
     function BuildContainsBlock(AContext: TTransformContext): string;
@@ -446,13 +449,18 @@ begin
   Result := nil;
   LToken := Format('''$(%s)''!=''''', [AConditionKey]);
 
+  // RAD Studio .dproj files contain both a configuration-declaration group
+  // ("'$(Config)'=='Base' or '$(Base)'!=''") and a properties group ("'$(Base)'!=''").
+  // Prefer the exact properties group match so MSBuild settings are not shadowed.
   LGroups := TXmlNodeQuery.FindAllByTag(ARoot, 'PropertyGroup', False);
   try
     for LGroup in LGroups do
     begin
-      LCond := TXmlNodeQuery.GetAttribute(LGroup, 'Condition');
-      if LCond.Contains(LToken) then
+      LCond := TXmlNodeQuery.GetAttribute(LGroup, 'Condition').Trim;
+      if SameText(LCond, LToken) then
         Exit(LGroup);
+      if (not Assigned(Result)) and LCond.Contains(LToken) then
+        Result := LGroup;
     end;
   finally
     LGroups.Free;
@@ -563,8 +571,39 @@ var
 begin
   SyncProjectIdentity(ADoc, AContext, LOldBaseName, LNewBaseName);
   UpdateVersionInfo(ADoc, AContext.VersionInfo, LOldBaseName, LNewBaseName);
+  UpdateDllSuffix(ADoc, AContext.TargetConfig.LibSuffix);
   UpdateUnitReferences(ADoc, AContext);
   ApplyCompilerConditions(ADoc, AContext);
+end;
+
+procedure TDprojTransformer.UpdateDllSuffix(const ADoc: IXMLDocument;
+  const ALibSuffix: string);
+var
+  LBaseGroup: IXMLNode;
+  LExistingNode: IXMLNode;
+  LTrimmed: string;
+begin
+  LTrimmed := ALibSuffix.Trim;
+  LBaseGroup := FindPropertyGroupByKey(ADoc.DocumentElement, 'Base');
+
+  if LTrimmed.IsEmpty then
+  begin
+    if Assigned(LBaseGroup) then
+    begin
+      LExistingNode := TXmlNodeQuery.FindByPath(LBaseGroup, 'DllSuffix');
+      if Assigned(LExistingNode) then
+        LBaseGroup.ChildNodes.Remove(LExistingNode);
+    end;
+    Exit;
+  end;
+
+  if not Assigned(LBaseGroup) then
+    LBaseGroup := TXmlNodeEditor.EnsurePath(ADoc.DocumentElement, 'PropertyGroup');
+
+  if SameText(LTrimmed, 'auto') then
+    SetOrUpdateChildText(LBaseGroup, 'DllSuffix', '$(Auto)')
+  else
+    SetOrUpdateChildText(LBaseGroup, 'DllSuffix', LTrimmed);
 end;
 
 { TGroupProjTransformer }
@@ -1058,12 +1097,101 @@ begin
     AContext.MasterConfig.MaxFileSizeBytes);
   LContent := UpdatePackageName(LContent, AContext.TargetConfig.OutputPath,
     AContext.TargetConfig.Name);
+  LContent := UpdateLibSuffix(LContent, AContext.TargetConfig.LibSuffix);
   LContent := InjectResourceDirectives(LContent, AContext);
   LContent := UpdateRequires(LContent, AContext);
   LContent := ReplaceOrInsertContains(LContent, BuildContainsBlock(AContext));
 
   if not AContext.DryRun then
     TFileHelper.WriteUtf8NoBom(LOutputPath, LContent);
+end;
+
+function TDpkTransformer.UpdateLibSuffix(const ASource,
+  ALibSuffix: string): string;
+var
+  LTrimmed: string;
+  LDirective: string;
+  LLines: TStringList;
+  I: Integer;
+  LReplaced: Boolean;
+  LInsertIndex: Integer;
+  LFallbackIndex: Integer;
+  LLineTrimmed: string;
+  LEndsWithNewLine: Boolean;
+begin
+  LTrimmed := ALibSuffix.Trim;
+  if LTrimmed.IsEmpty then
+    LDirective := ''
+  else if SameText(LTrimmed, 'auto') then
+    LDirective := '{$LIBSUFFIX AUTO}'
+  else
+    LDirective := Format('{$LIBSUFFIX ''%s''}', [LTrimmed]);
+
+  LEndsWithNewLine := ASource.EndsWith(#10) or ASource.EndsWith(#13);
+  LLines := TStringList.Create;
+  try
+    LLines.LineBreak := sLineBreak;
+    LLines.Text := ASource;
+
+    // Scan forward so the first {$LIBSUFFIX ...} line keeps its original position.
+    LReplaced := False;
+    I := 0;
+    while I < LLines.Count do
+    begin
+      if LLines[I].Trim.StartsWith('{$LIBSUFFIX', True) then
+      begin
+        if LDirective.IsEmpty then
+        begin
+          LLines.Delete(I);
+          Continue;
+        end
+        else if not LReplaced then
+        begin
+          LLines[I] := LDirective;
+          LReplaced := True;
+        end
+        else
+        begin
+          LLines.Delete(I);
+          Continue;
+        end;
+      end;
+      Inc(I);
+    end;
+
+    if (not LDirective.IsEmpty) and (not LReplaced) then
+    begin
+      LInsertIndex := -1;
+      LFallbackIndex := -1;
+      for I := 0 to LLines.Count - 1 do
+      begin
+        LLineTrimmed := LLines[I].Trim;
+        if (LInsertIndex < 0) and
+          (LLineTrimmed.StartsWith('{$RUNONLY}', True) or
+           LLineTrimmed.StartsWith('{$DESIGNONLY}', True) or
+           LLineTrimmed.StartsWith('{$IMPLICITBUILD', True) or
+           LLineTrimmed.StartsWith('requires', True)) then
+          LInsertIndex := I;
+
+        if LLineTrimmed.StartsWith('{$DESCRIPTION', True) or
+          LLineTrimmed.StartsWith('package ', True) then
+          LFallbackIndex := I + 1;
+      end;
+
+      if LInsertIndex >= 0 then
+        LLines.Insert(LInsertIndex, LDirective)
+      else if LFallbackIndex >= 0 then
+        LLines.Insert(LFallbackIndex, LDirective)
+      else
+        LLines.Add(LDirective);
+    end;
+
+    Result := LLines.Text;
+    if (not LEndsWithNewLine) and Result.EndsWith(sLineBreak) then
+      Result := Result.Substring(0, Result.Length - Length(sLineBreak));
+  finally
+    LLines.Free;
+  end;
 end;
 
 { TDspecTransformer }

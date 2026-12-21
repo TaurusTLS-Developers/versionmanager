@@ -48,6 +48,12 @@ type
 
     [Test]
     procedure GroupProjTransformer_Transform_RebuildsProjectsAndTargetsFromCatalog;
+
+    [Test]
+    procedure DprojTransformer_LibSuffix_OmitsAutoAndExplicitVersion;
+
+    [Test]
+    procedure DpkTransformer_LibSuffix_OmitsAutoAndExplicitVersion;
   end;
 
 implementation
@@ -620,6 +626,161 @@ begin
     LTransformer.Free;
     LFiles.Free;
     LCatalog.Free;
+    LMaster.Free;
+  end;
+end;
+
+procedure TVersionManagerDelphiTargetsTests.DprojTransformer_LibSuffix_OmitsAutoAndExplicitVersion;
+var
+  LMaster: TMasterConfig;
+  LTarget: TTargetConfig;
+  LFiles: TResolvedTargetFiles;
+  LVersion: TVersionInfo;
+  LContext: TTransformContext;
+  LTransformer: TDprojTransformer;
+  LOutXml: string;
+begin
+  WriteFixture('templates/Pkg.dproj',
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+    '  <PropertyGroup><MainSource>Pkg.dpk</MainSource></PropertyGroup>' +
+    '  <PropertyGroup Condition="''$(Config)''==''Base'' or ''$(Base)''!=''''">' +
+    '    <Base>true</Base>' +
+    '  </PropertyGroup>' +
+    '  <PropertyGroup Condition="''$(Base)''!=''''">' +
+    '    <DllSuffix>$(Auto)</DllSuffix>' +
+    '  </PropertyGroup>' +
+    '  <ItemGroup><DelphiCompile Include="$(MainSource)"/></ItemGroup>' +
+    '</Project>');
+
+  LMaster := TMasterConfig.Create;
+  LTarget := TTargetConfig.Create;
+  LFiles := TResolvedTargetFiles.Create;
+  LTransformer := TDprojTransformer.Create;
+  try
+    LMaster.WorkspaceRoot := FTempDir;
+    LTarget.Name := 'Pkg';
+    LTarget.Kind := tkDproj;
+    LTarget.TemplatePath := 'templates/Pkg.dproj';
+    LTarget.OutputPath := 'Packages/Pkg.dproj';
+    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+
+    // 1. Omitted -> <DllSuffix> removed
+    LTarget.LibSuffix := '';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LOutXml := ReadFixture('Packages/Pkg.dproj');
+    Assert.IsFalse(LOutXml.Contains('<DllSuffix'));
+
+    // 2. auto -> <DllSuffix>$(Auto)</DllSuffix>
+    LTarget.LibSuffix := 'auto';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LOutXml := ReadFixture('Packages/Pkg.dproj');
+    Assert.IsTrue(LOutXml.Contains('<DllSuffix>$(Auto)</DllSuffix>'));
+
+    // 3. explicit version -> <DllSuffix>230</DllSuffix>
+    LTarget.LibSuffix := '230';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LOutXml := ReadFixture('Packages/Pkg.dproj');
+    Assert.IsTrue(LOutXml.Contains('<DllSuffix>230</DllSuffix>'));
+  finally
+    LTransformer.Free;
+    LFiles.Free;
+    LTarget.Free;
+    LMaster.Free;
+  end;
+end;
+
+procedure TVersionManagerDelphiTargetsTests.DpkTransformer_LibSuffix_OmitsAutoAndExplicitVersion;
+var
+  LMaster: TMasterConfig;
+  LTarget: TTargetConfig;
+  LFiles: TResolvedTargetFiles;
+  LVersion: TVersionInfo;
+  LContext: TTransformContext;
+  LTransformer: TDpkTransformer;
+  LOutDpk: string;
+begin
+  WriteFixture('templates/Pkg.dpk',
+    'package Pkg;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    '{$LIBSUFFIX AUTO}' + sLineBreak +
+    '{$RUNONLY}' + sLineBreak +
+    'requires' + sLineBreak +
+    '  rtl;' + sLineBreak +
+    'end.' + sLineBreak);
+
+  LMaster := TMasterConfig.Create;
+  LTarget := TTargetConfig.Create;
+  LFiles := TResolvedTargetFiles.Create;
+  LTransformer := TDpkTransformer.Create;
+  try
+    LMaster.WorkspaceRoot := FTempDir;
+    LTarget.Name := 'Pkg';
+    LTarget.Kind := tkDpk;
+    LTarget.TemplatePath := 'templates/Pkg.dpk';
+    LTarget.OutputPath := 'Packages/Pkg.dpk';
+    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+
+    // 1. Omitted -> {$LIBSUFFIX ...} removed
+    LTarget.LibSuffix := '';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LOutDpk := ReadFixture('Packages/Pkg.dpk');
+    Assert.IsFalse(LOutDpk.Contains('{$LIBSUFFIX'));
+
+    // 2. Template without {$LIBSUFFIX} + LibSuffix=auto -> inserted before {$RUNONLY}
+    WriteFixture('templates/PkgNoSuffix.dpk',
+      'package Pkg;' + sLineBreak +
+      '{$R *.res}' + sLineBreak +
+      '{$RUNONLY}' + sLineBreak +
+      'requires' + sLineBreak +
+      '  rtl;' + sLineBreak +
+      'end.' + sLineBreak);
+    LTarget.TemplatePath := 'templates/PkgNoSuffix.dpk';
+    LTarget.LibSuffix := 'auto';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LOutDpk := ReadFixture('Packages/Pkg.dpk');
+    Assert.IsTrue(LOutDpk.Contains('{$LIBSUFFIX AUTO}'));
+    Assert.IsTrue(LOutDpk.IndexOf('{$LIBSUFFIX AUTO}') < LOutDpk.IndexOf('{$RUNONLY}'));
+
+    // 3. Explicit version -> {$LIBSUFFIX '230'}
+    LTarget.TemplatePath := 'templates/Pkg.dpk';
+    LTarget.LibSuffix := '230';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LOutDpk := ReadFixture('Packages/Pkg.dpk');
+    Assert.IsTrue(LOutDpk.Contains('{$LIBSUFFIX ''230''}'));
+  finally
+    LTransformer.Free;
+    LFiles.Free;
+    LTarget.Free;
     LMaster.Free;
   end;
 end;

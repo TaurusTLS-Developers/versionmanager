@@ -39,6 +39,9 @@ type
 
     [Test]
     procedure ConfigRepo_LoadTargetConfig_ParsesGroupMembersAndRejectsMalformedSyntax;
+
+    [Test]
+    procedure ConfigRepo_LoadTargetConfig_ParsesLibSuffixValues;
   end;
 
 implementation
@@ -402,6 +405,61 @@ begin
         LBad.Free;
       end,
       EConfigError);
+  finally
+    LRepo.Free;
+  end;
+end;
+
+procedure TVersionManagerConfigTests.ConfigRepo_LoadTargetConfig_ParsesLibSuffixValues;
+var
+  LRepo: TConfigRepository;
+  LFile: string;
+  LTarget: TTargetConfig;
+begin
+  LRepo := TConfigRepository.Create;
+  try
+    LFile := TPath.Combine(FTempDir, 'libsuffix.ini');
+
+    TFile.WriteAllText(LFile,
+      '[Target]' + sLineBreak +
+      'Name=PkgNoSuffix' + sLineBreak +
+      'Kind=dpk' + sLineBreak +
+      'Output=Out/PkgNoSuffix.dpk' + sLineBreak,
+      TEncoding.UTF8);
+    LTarget := LRepo.LoadTargetConfig(LFile);
+    try
+      Assert.AreEqual('', LTarget.LibSuffix);
+    finally
+      LTarget.Free;
+    end;
+
+    TFile.WriteAllText(LFile,
+      '[Target]' + sLineBreak +
+      'Name=PkgAuto' + sLineBreak +
+      'Kind=dproj' + sLineBreak +
+      'Output=Out/PkgAuto.dproj' + sLineBreak +
+      'LibSuffix=auto' + sLineBreak,
+      TEncoding.UTF8);
+    LTarget := LRepo.LoadTargetConfig(LFile);
+    try
+      Assert.AreEqual('auto', LTarget.LibSuffix);
+    finally
+      LTarget.Free;
+    end;
+
+    TFile.WriteAllText(LFile,
+      '[Target]' + sLineBreak +
+      'Name=Pkg230' + sLineBreak +
+      'Kind=dpk' + sLineBreak +
+      'Output=Out/Pkg230.dpk' + sLineBreak +
+      'LibSuffix=230' + sLineBreak,
+      TEncoding.UTF8);
+    LTarget := LRepo.LoadTargetConfig(LFile);
+    try
+      Assert.AreEqual('230', LTarget.LibSuffix);
+    finally
+      LTarget.Free;
+    end;
   finally
     LRepo.Free;
   end;

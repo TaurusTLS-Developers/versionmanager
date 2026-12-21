@@ -366,6 +366,8 @@ begin
       else
         Result.PackageType := ptRunTime;
 
+      Result.LibSuffix := ReadSanitizedString(LIni, LNormalizedPath, 'Target', 'LibSuffix', '');
+
       Result.TemplatePath := TPathHelper.NormalizeHostPath(
         ReadSanitizedString(LIni, LNormalizedPath, 'Target', 'Template', ''),
         LNormalizedPath, 'Target', 'Template');
