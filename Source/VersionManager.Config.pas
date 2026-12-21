@@ -315,6 +315,11 @@ begin
         ReadSanitizedString(LIni, LNormalizedPath, 'Repository', 'TargetsConfigDir', 'targets'),
         LNormalizedPath, 'Repository', 'TargetsConfigDir');
 
+      if (Result.VersionIncludeFile <> '') xor (Result.VersionIncludeTemplate <> '') then
+        raise EConfigError.Create(
+          'Both VersionIncludeFile and VersionIncludeTemplate must be configured together in [Repository]',
+          LNormalizedPath, 'Repository', 'VersionIncludeFile');
+
       ReadSemicolonList(LIni, LNormalizedPath, 'Scanner', 'ExcludedDirs', Result.ExcludedDirs);
     finally
       LIni.Free;

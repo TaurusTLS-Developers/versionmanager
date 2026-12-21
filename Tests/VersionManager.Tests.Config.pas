@@ -42,6 +42,9 @@ type
 
     [Test]
     procedure ConfigRepo_LoadTargetConfig_ParsesLibSuffixValues;
+
+    [Test]
+    procedure ConfigRepo_LoadMasterConfig_RejectsPartialVersionIncludeConfig;
   end;
 
 implementation
@@ -460,6 +463,49 @@ begin
     finally
       LTarget.Free;
     end;
+  finally
+    LRepo.Free;
+  end;
+end;
+
+procedure TVersionManagerConfigTests.ConfigRepo_LoadMasterConfig_RejectsPartialVersionIncludeConfig;
+var
+  LRepo: TConfigRepository;
+  LFile: string;
+begin
+  LRepo := TConfigRepository.Create;
+  try
+    LFile := TPath.Combine(FTempDir, 'master_include_file_only.ini');
+    TFile.WriteAllText(LFile,
+      '[Repository]' + sLineBreak +
+      'VersionFile=version.ini' + sLineBreak +
+      'VersionIncludeFile=Source/Ver.inc' + sLineBreak,
+      TEncoding.UTF8);
+    Assert.WillRaise(
+      procedure
+      var
+        LMaster: TMasterConfig;
+      begin
+        LMaster := LRepo.LoadMasterConfig(LFile);
+        LMaster.Free;
+      end,
+      EConfigError);
+
+    LFile := TPath.Combine(FTempDir, 'master_include_template_only.ini');
+    TFile.WriteAllText(LFile,
+      '[Repository]' + sLineBreak +
+      'VersionFile=version.ini' + sLineBreak +
+      'VersionIncludeTemplate=templates/Ver.inc.template' + sLineBreak,
+      TEncoding.UTF8);
+    Assert.WillRaise(
+      procedure
+      var
+        LMaster: TMasterConfig;
+      begin
+        LMaster := LRepo.LoadMasterConfig(LFile);
+        LMaster.Free;
+      end,
+      EConfigError);
   finally
     LRepo.Free;
   end;
