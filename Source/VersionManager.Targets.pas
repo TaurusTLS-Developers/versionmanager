@@ -133,6 +133,11 @@ begin
   if AWorkspaceRelPath.Trim.IsEmpty then
     Exit('');
 
+  // Preserve MSBuild/IDE macro paths (e.g. $(INDY)) verbatim instead of resolving against WorkspaceRoot.
+  if AWorkspaceRelPath.Trim.StartsWith('$(') then
+    Exit(TPathHelper.FormatTargetPath(AWorkspaceRelPath.Trim,
+      AContext.TargetConfig.Toolchain));
+
   LOutputDir := TPath.GetDirectoryName(ResolveOutputPath(AContext));
   LTargetFull := TPathHelper.ResolvePath(AContext.MasterConfig.WorkspaceRoot,
     AWorkspaceRelPath);

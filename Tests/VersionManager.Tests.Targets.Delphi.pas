@@ -6,6 +6,8 @@ uses
   System.SysUtils,
   System.IOUtils,
   System.JSON,
+  System.Generics.Collections,
+  System.Generics.Defaults,
   Xml.XMLIntf,
   DUnitX.TestFramework,
   VersionManager.Types,
@@ -37,6 +39,15 @@ type
 
     [Test]
     procedure DspecTransformer_Transform_UpdatesYamlAndJsonSpecVersions;
+
+    [Test]
+    procedure DprojTransformer_SingleTemplate_RenamesReplacesDcpsAndMergesMacroPaths;
+
+    [Test]
+    procedure DpkTransformer_SingleTemplate_RenamesPackageAndReplacesRequires;
+
+    [Test]
+    procedure GroupProjTransformer_Transform_RebuildsProjectsAndTargetsFromCatalog;
   end;
 
 implementation
@@ -398,6 +409,217 @@ begin
     LTransformer.Free;
     LFiles.Free;
     LTarget.Free;
+    LMaster.Free;
+  end;
+end;
+
+procedure TVersionManagerDelphiTargetsTests.DprojTransformer_SingleTemplate_RenamesReplacesDcpsAndMergesMacroPaths;
+var
+  LMaster: TMasterConfig;
+  LTarget: TTargetConfig;
+  LFiles: TResolvedTargetFiles;
+  LCond: TCompilerConditionConfig;
+  LVersion: TVersionInfo;
+  LContext: TTransformContext;
+  LTransformer: TDprojTransformer;
+  LOutXml: string;
+begin
+  WriteFixture('templates/Pkg_RT.dproj',
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+    '  <PropertyGroup>' +
+    '    <MainSource>Pkg_RT.dpk</MainSource>' +
+    '    <ProjectName>Pkg_RT</ProjectName>' +
+    '  </PropertyGroup>' +
+    '  <PropertyGroup Condition="''$(Base)''!=''''">' +
+    '    <SanitizedProjectName>Pkg_RT</SanitizedProjectName>' +
+    '    <DCC_UnitSearchPath>..\..\Source;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>' +
+    '    <VerInfo_Keys>InternalName=Pkg_RT.bpl;OriginalFilename=Pkg_RT.bpl;FileVersion=1.0.0.0;ProductVersion=1.0.0.0</VerInfo_Keys>' +
+    '  </PropertyGroup>' +
+    '  <ItemGroup>' +
+    '    <DelphiCompile Include="$(MainSource)"><MainSource>MainSource</MainSource></DelphiCompile>' +
+    '    <DCCReference Include="rtl.dcp"/>' +
+    '    <DCCReference Include="IndyCore.dcp"/>' +
+    '  </ItemGroup>' +
+    '  <ProjectExtensions><BorlandProject><Delphi.Personality>' +
+    '    <Source><Source Name="MainSource">Pkg_RT.dpk</Source></Source>' +
+    '  </Delphi.Personality></BorlandProject></ProjectExtensions>' +
+    '</Project>');
+
+  LMaster := TMasterConfig.Create;
+  LTarget := TTargetConfig.Create;
+  LFiles := TResolvedTargetFiles.Create;
+  LTransformer := TDprojTransformer.Create;
+  try
+    LMaster.WorkspaceRoot := FTempDir;
+    LTarget.Name := 'Pkg_RTForIndy370';
+    LTarget.Kind := tkDproj;
+    LTarget.Toolchain := tcDelphi;
+    LTarget.TemplatePath := 'templates/Pkg_RT.dproj';
+    LTarget.OutputPath := 'Packages/Delphi/Pkg_RTForIndy370.dproj';
+    LTarget.Dependencies.Add('rtl');
+    LTarget.Dependencies.Add('IndySystem370');
+    LTarget.Dependencies.Add('IndyCore370.dcp');
+
+    LCond := TCompilerConditionConfig.Create('Common');
+    LCond.SearchPaths.Add('$(INDY)');
+    LTarget.CompilerConditions.Add(LCond);
+
+    LVersion := TVersionInfo.CreateUTC('Demo', 2, 0, 1, 9);
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+
+    LOutXml := ReadFixture('Packages/Delphi/Pkg_RTForIndy370.dproj');
+    Assert.IsTrue(LOutXml.Contains('<MainSource>Pkg_RTForIndy370.dpk</MainSource>'));
+    Assert.IsTrue(LOutXml.Contains('<ProjectName>Pkg_RTForIndy370</ProjectName>'));
+    Assert.IsTrue(LOutXml.Contains('<SanitizedProjectName>Pkg_RTForIndy370</SanitizedProjectName>'));
+    Assert.IsTrue(LOutXml.Contains('InternalName=Pkg_RTForIndy370.bpl'));
+    Assert.IsTrue(LOutXml.Contains('OriginalFilename=Pkg_RTForIndy370.bpl'));
+    Assert.IsTrue(LOutXml.Contains('Include="IndySystem370.dcp"'));
+    Assert.IsTrue(LOutXml.Contains('Include="IndyCore370.dcp"'));
+    Assert.IsFalse(LOutXml.Contains('Include="IndyCore.dcp"'));
+    Assert.IsTrue(LOutXml.Contains('<DCC_UnitSearchPath>$(INDY);..\..\Source;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>'));
+  finally
+    LTransformer.Free;
+    LFiles.Free;
+    LTarget.Free;
+    LMaster.Free;
+  end;
+end;
+
+procedure TVersionManagerDelphiTargetsTests.DpkTransformer_SingleTemplate_RenamesPackageAndReplacesRequires;
+var
+  LMaster: TMasterConfig;
+  LTarget: TTargetConfig;
+  LFiles: TResolvedTargetFiles;
+  LVersion: TVersionInfo;
+  LContext: TTransformContext;
+  LTransformer: TDpkTransformer;
+  LOutDpk: string;
+begin
+  WriteFixture('templates/Pkg_RT.dpk',
+    'package Pkg_RT;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    '{$LIBSUFFIX AUTO}' + sLineBreak +
+    'requires' + sLineBreak +
+    '  rtl,' + sLineBreak +
+    '  IndyCore;' + sLineBreak +
+    'end.' + sLineBreak);
+
+  LMaster := TMasterConfig.Create;
+  LTarget := TTargetConfig.Create;
+  LFiles := TResolvedTargetFiles.Create;
+  LTransformer := TDpkTransformer.Create;
+  try
+    LMaster.WorkspaceRoot := FTempDir;
+    LTarget.Name := 'Pkg_RTForIndy370_dpk';
+    LTarget.Kind := tkDpk;
+    LTarget.Toolchain := tcDelphi;
+    LTarget.TemplatePath := 'templates/Pkg_RT.dpk';
+    LTarget.OutputPath := 'Packages/Delphi/Pkg_RTForIndy370.dpk';
+    LTarget.Dependencies.Add('rtl');
+    LTarget.Dependencies.Add('IndySystem370.dcp');
+    LTarget.Dependencies.Add('IndyCore370');
+
+    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+
+    LOutDpk := ReadFixture('Packages/Delphi/Pkg_RTForIndy370.dpk');
+    Assert.IsTrue(LOutDpk.Contains('package Pkg_RTForIndy370;'));
+    Assert.IsTrue(LOutDpk.Contains('  IndySystem370,'));
+    Assert.IsTrue(LOutDpk.Contains('  IndyCore370;'));
+    Assert.IsFalse(LOutDpk.Contains('  IndyCore;'));
+    Assert.IsFalse(LOutDpk.Contains('.dcp'));
+  finally
+    LTransformer.Free;
+    LFiles.Free;
+    LTarget.Free;
+    LMaster.Free;
+  end;
+end;
+
+procedure TVersionManagerDelphiTargetsTests.GroupProjTransformer_Transform_RebuildsProjectsAndTargetsFromCatalog;
+var
+  LMaster: TMasterConfig;
+  LCatalog: TTargetConfigMap;
+  LRT: TTargetConfig;
+  LDT: TTargetConfig;
+  LGroup: TTargetConfig;
+  LMemberRT: TGroupMemberEntry;
+  LMemberDT: TGroupMemberEntry;
+  LFiles: TResolvedTargetFiles;
+  LVersion: TVersionInfo;
+  LContext: TTransformContext;
+  LTransformer: TGroupProjTransformer;
+  LOutXml: string;
+begin
+  WriteFixture('templates/All.groupproj',
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+    '  <ItemGroup><Projects Include="Old.dproj"><Dependencies/></Projects></ItemGroup>' +
+    '  <Target Name="Old"><MSBuild Projects="Old.dproj"/></Target>' +
+    '  <Import Project="$(BDS)\Bin\CodeGear.Group.Targets"/>' +
+    '</Project>');
+
+  LMaster := TMasterConfig.Create;
+  LCatalog := TTargetConfigMap.Create([doOwnsValues], TIStringComparer.Ordinal);
+  LFiles := TResolvedTargetFiles.Create;
+  LTransformer := TGroupProjTransformer.Create;
+  try
+    LMaster.WorkspaceRoot := FTempDir;
+
+    LRT := TTargetConfig.Create;
+    LRT.Name := 'rt_indy';
+    LRT.Kind := tkDproj;
+    LRT.OutputPath := 'Packages/Delphi/Pkg_RTForIndy370.dproj';
+    LCatalog.Add(LRT.Name, LRT);
+
+    LDT := TTargetConfig.Create;
+    LDT.Name := 'dt_indy';
+    LDT.Kind := tkDproj;
+    LDT.OutputPath := 'Packages/Delphi/Pkg_DTForIndy370.dproj';
+    LCatalog.Add(LDT.Name, LDT);
+
+    LGroup := TTargetConfig.Create;
+    LGroup.Name := 'grp_indy';
+    LGroup.Kind := tkGroupProj;
+    LGroup.TemplatePath := 'templates/All.groupproj';
+    LGroup.OutputPath := 'Packages/Delphi/AllForIndy370.groupproj';
+    LMemberRT := TGroupMemberEntry.Create('rt_indy');
+    LGroup.GroupMembers.Add(LMemberRT);
+    LMemberDT := TGroupMemberEntry.Create('dt_indy');
+    LMemberDT.DependsOn.Add('rt_indy');
+    LGroup.GroupMembers.Add(LMemberDT);
+    LCatalog.Add(LGroup.Name, LGroup);
+
+    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+    LContext := TTransformContext.Create(LMaster, LGroup, LVersion, LFiles,
+      False, LCatalog);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+
+    LOutXml := ReadFixture('Packages/Delphi/AllForIndy370.groupproj');
+    Assert.IsFalse(LOutXml.Contains('Old.dproj'));
+    Assert.IsTrue(LOutXml.Contains('Include="Pkg_RTForIndy370.dproj"'));
+    Assert.IsTrue(LOutXml.Contains('Include="Pkg_DTForIndy370.dproj"'));
+    Assert.IsTrue(LOutXml.Contains('<Dependencies>Pkg_RTForIndy370.dproj</Dependencies>'));
+    Assert.IsTrue(LOutXml.Contains('Name="Pkg_DTForIndy370" DependsOnTargets="Pkg_RTForIndy370"'));
+    Assert.IsTrue(LOutXml.Contains('Targets="Pkg_RTForIndy370;Pkg_DTForIndy370"'));
+  finally
+    LTransformer.Free;
+    LFiles.Free;
+    LCatalog.Free;
     LMaster.Free;
   end;
 end;

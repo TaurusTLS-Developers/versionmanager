@@ -17,12 +17,18 @@ type
   TDprojTransformer = class(TXmlTargetTransformerBase)
   private
     function UpdateVerInfoKeys(const AExistingKeys: string;
-      const AVersion: TVersionInfo): string;
+      const AVersion: TVersionInfo; const AOldBaseName: string = '';
+      const ANewBaseName: string = ''): string;
     procedure SetOrUpdateChildText(const AParent: IXMLNode;
       const ATagName, AValue: string);
+    procedure SyncProjectIdentity(const ADoc: IXMLDocument;
+      AContext: TTransformContext; out AOldBaseName, ANewBaseName: string);
     procedure UpdateVersionInfo(const ADoc: IXMLDocument;
-      const AVersion: TVersionInfo);
+      const AVersion: TVersionInfo; const AOldBaseName: string = '';
+      const ANewBaseName: string = '');
     function FindUnitsItemGroup(const ARoot: IXMLNode): IXMLNode;
+    procedure UpdateDependencies(const AItemGroup: IXMLNode;
+      AContext: TTransformContext);
     procedure UpdateUnitReferences(const ADoc: IXMLDocument;
       AContext: TTransformContext);
     function ResolvePropertyGroupConditionKey(const ACondName: string): string;
@@ -33,7 +39,7 @@ type
     procedure ApplyCompilerConditions(const ADoc: IXMLDocument;
       AContext: TTransformContext);
   protected
-    /// <summary>Updates version metadata, unit references, and compiler condition properties on ADoc.</summary>
+    /// <summary>Updates identity, version metadata, dependencies, unit references, and compiler settings on ADoc.</summary>
     procedure TransformDocument(const ADoc: IXMLDocument;
       AContext: TTransformContext); override;
   public
@@ -41,10 +47,16 @@ type
     function GetKind: TTargetKind; override;
   end;
 
-  /// <summary>Reserved XML transformer for Delphi .groupproj templates.</summary>
+  /// <summary>Transforms Delphi .groupproj XML templates, preserving template XML when [Group] Members is empty.</summary>
   TGroupProjTransformer = class(TXmlTargetTransformerBase)
+  private
+    function FindProjectsItemGroup(const ARoot: IXMLNode): IXMLNode;
+    procedure AddProjectTarget(const ARoot: IXMLNode; const AName,
+      ADependsOn, AProjectPath, ASubTarget: string; AInsertIndex: Integer);
+    procedure AddAggregateTarget(const ARoot: IXMLNode; const AName,
+      ACallTargets: string; AInsertIndex: Integer);
   protected
-    /// <summary>Preserves the loaded project-group XML structure without altering project entries.</summary>
+    /// <summary>Rebuilds groupproj member projects and MSBuild targets when [Group] Members is populated.</summary>
     procedure TransformDocument(const ADoc: IXMLDocument;
       AContext: TTransformContext); override;
   public
@@ -52,11 +64,15 @@ type
     function GetKind: TTargetKind; override;
   end;
 
-  /// <summary>Transforms Delphi .dpk package source templates by updating contains and resource directives.</summary>
+  /// <summary>Transforms Delphi .dpk package source templates by updating package name, requires, contains, and resource directives.</summary>
   TDpkTransformer = class(TCustomTargetTransformer)
   private
     function ReadValidatedTemplate(const ATemplatePath: string;
       AMaxBytes: Int64): string;
+    function UpdatePackageName(const ASource, AOutputPath,
+      ATargetName: string): string;
+    function UpdateRequires(const ASource: string;
+      AContext: TTransformContext): string;
     function BuildContainsBlock(AContext: TTransformContext): string;
     function ReplaceOrInsertContains(const ASource,
       AContainsBlock: string): string;
@@ -65,7 +81,7 @@ type
   public
     /// <summary>Returns tkDpk.</summary>
     function GetKind: TTargetKind; override;
-    /// <summary>Updates the .dpk contains section and resource directives, writing UTF-8 (no BOM) unless DryRun.</summary>
+    /// <summary>Updates package identity, requires, contains, and resource directives, writing UTF-8 (no BOM) unless DryRun.</summary>
     procedure Transform(AContext: TTransformContext); override;
   end;
 
@@ -95,7 +111,8 @@ begin
 end;
 
 function TDprojTransformer.UpdateVerInfoKeys(const AExistingKeys: string;
-  const AVersion: TVersionInfo): string;
+  const AVersion: TVersionInfo; const AOldBaseName,
+  ANewBaseName: string): string;
 var
   LEntries: TArray<string>;
   LResult: TStringList;
@@ -103,17 +120,19 @@ var
   LEqPos: Integer;
   LKey: string;
   LKeyLower: string;
+  LVal: string;
   LDotVersion: string;
   LShortVersion: string;
+  LRenameActive: Boolean;
 begin
   LDotVersion := AVersion.AsDotString;
   LShortVersion := Format('%d.%d.%d', [AVersion.Major, AVersion.Minor, AVersion.Release]);
+  LRenameActive := (not AOldBaseName.IsEmpty) and (not ANewBaseName.IsEmpty) and
+    (not SameText(AOldBaseName, ANewBaseName));
 
   LEntries := AExistingKeys.Split([';'], TStringSplitOptions.ExcludeEmpty);
   LResult := TStringList.Create;
   try
-    LResult.StrictDelimiter := True;
-    LResult.Delimiter := ';';
     for LEntry in LEntries do
     begin
       LEqPos := Pos('=', LEntry);
@@ -124,8 +143,9 @@ begin
       end;
 
       LKey := Copy(LEntry, 1, LEqPos - 1);
+      LVal := Copy(LEntry, LEqPos + 1, MaxInt);
       // Update Windows, Apple, and Android version keys while preserving all other platform entries.
-      LKeyLower := LKey.Trim.ToLowerInvariant;
+      LKeyLower := LKey.Trim.ToLower;
       if (LKeyLower = 'fileversion') or (LKeyLower = 'productversion') or
         (LKeyLower = 'cfbundleversion') then
         LResult.Add(LKey + '=' + LDotVersion)
@@ -133,10 +153,15 @@ begin
         LResult.Add(LKey + '=' + LShortVersion)
       else if LKeyLower = 'versioncode' then
         LResult.Add(LKey + '=' + IntToStr(AVersion.Build))
+      else if LRenameActive and
+        ((LKeyLower = 'internalname') or (LKeyLower = 'originalfilename')) and
+        LVal.StartsWith(AOldBaseName + '.', True) then
+        LResult.Add(LKey + '=' + ANewBaseName +
+          Copy(LVal, Length(AOldBaseName) + 1, MaxInt))
       else
         LResult.Add(LEntry);
     end;
-    Result := LResult.DelimitedText;
+    Result := string.Join(';', LResult.ToStringArray);
   finally
     LResult.Free;
   end;
@@ -153,8 +178,62 @@ begin
   LNode.Text := AValue;
 end;
 
+procedure TDprojTransformer.SyncProjectIdentity(const ADoc: IXMLDocument;
+  AContext: TTransformContext; out AOldBaseName, ANewBaseName: string);
+var
+  LGroups: TXmlNodeList;
+  LGroup: IXMLNode;
+  LNode: IXMLNode;
+  LMainExt: string;
+  LSourceNode: IXMLNode;
+begin
+  AOldBaseName := '';
+  ANewBaseName := TPath.GetFileNameWithoutExtension(
+    AContext.TargetConfig.OutputPath.Trim);
+  if ANewBaseName.IsEmpty then
+    Exit;
+
+  LGroups := TXmlNodeQuery.FindAllByTag(ADoc.DocumentElement, 'PropertyGroup', False);
+  try
+    // Discover template's original basename from <MainSource> before renaming.
+    for LGroup in LGroups do
+    begin
+      LNode := TXmlNodeQuery.FindByPath(LGroup, 'MainSource');
+      if Assigned(LNode) and not LNode.Text.Trim.IsEmpty then
+      begin
+        AOldBaseName := TPath.GetFileNameWithoutExtension(LNode.Text.Trim);
+        LMainExt := TPath.GetExtension(LNode.Text.Trim);
+        if not SameText(AOldBaseName, ANewBaseName) then
+          LNode.Text := ANewBaseName + LMainExt;
+        Break;
+      end;
+    end;
+
+    if AOldBaseName.IsEmpty or SameText(AOldBaseName, ANewBaseName) then
+      Exit;
+
+    for LGroup in LGroups do
+    begin
+      LNode := TXmlNodeQuery.FindByPath(LGroup, 'ProjectName');
+      if Assigned(LNode) and SameText(LNode.Text.Trim, AOldBaseName) then
+        LNode.Text := ANewBaseName;
+
+      LNode := TXmlNodeQuery.FindByPath(LGroup, 'SanitizedProjectName');
+      if Assigned(LNode) and SameText(LNode.Text.Trim, AOldBaseName) then
+        LNode.Text := ANewBaseName;
+    end;
+  finally
+    LGroups.Free;
+  end;
+
+  LSourceNode := TXmlNodeQuery.FindByAttribute(ADoc.DocumentElement,
+    'Source', 'Name', 'MainSource', True);
+  if Assigned(LSourceNode) and not LSourceNode.Text.Trim.IsEmpty then
+    LSourceNode.Text := ANewBaseName + TPath.GetExtension(LSourceNode.Text.Trim);
+end;
+
 procedure TDprojTransformer.UpdateVersionInfo(const ADoc: IXMLDocument;
-  const AVersion: TVersionInfo);
+  const AVersion: TVersionInfo; const AOldBaseName, ANewBaseName: string);
 var
   LGroups: TXmlNodeList;
   LGroup: IXMLNode;
@@ -169,36 +248,37 @@ begin
     begin
       LCond := TXmlNodeQuery.GetAttribute(LGroup, 'Condition');
       // Track the Base group (or explicit Label="Version" group) so missing VerInfo_* nodes are created once.
-      if (LBaseGroup = nil) and
+      if (not Assigned(LBaseGroup)) and
         (LCond.Contains('''$(Base)''!=''''') or
          TXmlNodeQuery.GetAttribute(LGroup, 'Label').Equals('Version')) then
         LBaseGroup := LGroup;
 
       LNode := TXmlNodeQuery.FindByPath(LGroup, 'VerInfo_MajorVer');
-      if LNode <> nil then
+      if Assigned(LNode) then
         LNode.Text := IntToStr(AVersion.Major);
 
       LNode := TXmlNodeQuery.FindByPath(LGroup, 'VerInfo_MinorVer');
-      if LNode <> nil then
+      if Assigned(LNode) then
         LNode.Text := IntToStr(AVersion.Minor);
 
       LNode := TXmlNodeQuery.FindByPath(LGroup, 'VerInfo_Release');
-      if LNode <> nil then
+      if Assigned(LNode) then
         LNode.Text := IntToStr(AVersion.Release);
 
       LNode := TXmlNodeQuery.FindByPath(LGroup, 'VerInfo_Build');
-      if LNode <> nil then
+      if Assigned(LNode) then
         LNode.Text := IntToStr(AVersion.Build);
 
       LNode := TXmlNodeQuery.FindByPath(LGroup, 'VerInfo_Keys');
-      if (LNode <> nil) and (not LNode.Text.Trim.IsEmpty) then
-        LNode.Text := UpdateVerInfoKeys(LNode.Text, AVersion);
+      if Assigned(LNode) and (not LNode.Text.Trim.IsEmpty) then
+        LNode.Text := UpdateVerInfoKeys(LNode.Text, AVersion,
+          AOldBaseName, ANewBaseName);
     end;
   finally
     LGroups.Free;
   end;
 
-  if LBaseGroup = nil then
+  if not Assigned(LBaseGroup) then
     LBaseGroup := TXmlNodeEditor.EnsurePath(ADoc.DocumentElement, 'PropertyGroup');
 
   SetOrUpdateChildText(LBaseGroup, 'VerInfo_MajorVer', IntToStr(AVersion.Major));
@@ -232,6 +312,58 @@ begin
   end;
 end;
 
+procedure TDprojTransformer.UpdateDependencies(const AItemGroup: IXMLNode;
+  AContext: TTransformContext);
+var
+  I: Integer;
+  LChild: IXMLNode;
+  LInclude: string;
+  LInsertIndex: Integer;
+  LDep: string;
+  LDepFile: string;
+  LRefNode: IXMLNode;
+begin
+  // Preserve template .dcp dependencies when [Dependencies] is empty.
+  if AContext.TargetConfig.Dependencies.Count = 0 then
+    Exit;
+
+  for I := AItemGroup.ChildNodes.Count - 1 downto 0 do
+  begin
+    LChild := AItemGroup.ChildNodes[I];
+    if (LChild.NodeType = ntElement) and (LChild.NodeName = 'DCCReference') then
+    begin
+      LInclude := TXmlNodeQuery.GetAttribute(LChild, 'Include');
+      if SameText(TPath.GetExtension(LInclude), '.dcp') then
+        AItemGroup.ChildNodes.Delete(I);
+    end;
+  end;
+
+  // Insert .dcp references immediately after <DelphiCompile> (or at index 0).
+  LInsertIndex := 0;
+  for I := 0 to AItemGroup.ChildNodes.Count - 1 do
+  begin
+    LChild := AItemGroup.ChildNodes[I];
+    if (LChild.NodeType = ntElement) and (LChild.NodeName = 'DelphiCompile') then
+    begin
+      LInsertIndex := I + 1;
+      Break;
+    end;
+  end;
+
+  for LDep in AContext.TargetConfig.Dependencies do
+  begin
+    LDepFile := LDep.Trim;
+    if LDepFile.IsEmpty then
+      Continue;
+    if not SameText(TPath.GetExtension(LDepFile), '.dcp') then
+      LDepFile := LDepFile + '.dcp';
+
+    LRefNode := AItemGroup.AddChild('DCCReference', LInsertIndex);
+    Inc(LInsertIndex);
+    TXmlNodeEditor.SetAttribute(LRefNode, 'Include', LDepFile);
+  end;
+end;
+
 procedure TDprojTransformer.UpdateUnitReferences(const ADoc: IXMLDocument;
   AContext: TTransformContext);
 var
@@ -245,6 +377,7 @@ var
   LFormNode: IXMLNode;
 begin
   LItemGroup := FindUnitsItemGroup(ADoc.DocumentElement);
+  UpdateDependencies(LItemGroup, AContext);
 
   // Remove only Pascal unit references; preserve .dcp dependencies and BuildConfiguration nodes.
   for I := LItemGroup.ChildNodes.Count - 1 downto 0 do
@@ -328,29 +461,58 @@ end;
 
 procedure TDprojTransformer.MergeSemicolonProperty(const AGroup: IXMLNode;
   const ATagName, AMacroName: string; AItems: TStrings);
+
+  function ContainsIgnoreCase(AList: TStrings; const AValue: string): Boolean;
+  var
+    LExisting: string;
+  begin
+    for LExisting in AList do
+    begin
+      if SameText(LExisting, AValue) then
+        Exit(True);
+    end;
+    Result := False;
+  end;
+
 var
   LValues: TStringList;
   LItem: string;
   LMacro: string;
+  LExistingNode: IXMLNode;
+  LExistingParts: TArray<string>;
 begin
-  if (AItems = nil) or (AItems.Count = 0) then
+  if (not Assigned(AItems)) or (AItems.Count = 0) then
     Exit;
 
   LMacro := Format('$(%s)', [AMacroName]);
   LValues := TStringList.Create;
   try
-    LValues.StrictDelimiter := True;
-    LValues.Delimiter := ';';
+    // Prepend new items (e.g. $(INDY)) before existing template entries so overrides take precedence.
     for LItem in AItems do
     begin
-      if not LItem.Trim.IsEmpty then
+      if (not LItem.Trim.IsEmpty) and (not SameText(LItem.Trim, LMacro)) and
+        (not ContainsIgnoreCase(LValues, LItem.Trim)) then
         LValues.Add(LItem.Trim);
     end;
     if LValues.Count = 0 then
       Exit;
 
+    LExistingNode := TXmlNodeQuery.FindByPath(AGroup, ATagName);
+    if Assigned(LExistingNode) and (not LExistingNode.Text.Trim.IsEmpty) then
+    begin
+      LExistingParts := LExistingNode.Text.Split([';'],
+        TStringSplitOptions.ExcludeEmpty);
+      for LItem in LExistingParts do
+      begin
+        if (not LItem.Trim.IsEmpty) and (not SameText(LItem.Trim, LMacro)) and
+          (not ContainsIgnoreCase(LValues, LItem.Trim)) then
+          LValues.Add(LItem.Trim);
+      end;
+    end;
+
     LValues.Add(LMacro);
-    SetOrUpdateChildText(AGroup, ATagName, LValues.DelimitedText);
+    SetOrUpdateChildText(AGroup, ATagName,
+      string.Join(';', LValues.ToStringArray));
   finally
     LValues.Free;
   end;
@@ -395,8 +557,12 @@ end;
 
 procedure TDprojTransformer.TransformDocument(const ADoc: IXMLDocument;
   AContext: TTransformContext);
+var
+  LOldBaseName: string;
+  LNewBaseName: string;
 begin
-  UpdateVersionInfo(ADoc, AContext.VersionInfo);
+  SyncProjectIdentity(ADoc, AContext, LOldBaseName, LNewBaseName);
+  UpdateVersionInfo(ADoc, AContext.VersionInfo, LOldBaseName, LNewBaseName);
   UpdateUnitReferences(ADoc, AContext);
   ApplyCompilerConditions(ADoc, AContext);
 end;
@@ -408,12 +574,214 @@ begin
   Result := tkGroupProj;
 end;
 
+function TGroupProjTransformer.FindProjectsItemGroup(
+  const ARoot: IXMLNode): IXMLNode;
+var
+  LGroups: TXmlNodeList;
+  LGroup: IXMLNode;
+begin
+  LGroups := TXmlNodeQuery.FindAllByTag(ARoot, 'ItemGroup', False);
+  try
+    for LGroup in LGroups do
+    begin
+      if Assigned(TXmlNodeQuery.FindByPath(LGroup, 'Projects')) then
+        Exit(LGroup);
+    end;
+    if LGroups.Count > 0 then
+      Result := LGroups[0]
+    else
+      Result := ARoot.AddChild('ItemGroup');
+  finally
+    LGroups.Free;
+  end;
+end;
+
+procedure TGroupProjTransformer.AddProjectTarget(const ARoot: IXMLNode;
+  const AName, ADependsOn, AProjectPath, ASubTarget: string;
+  AInsertIndex: Integer);
+var
+  LTargetNode: IXMLNode;
+  LBuildNode: IXMLNode;
+begin
+  LTargetNode := ARoot.AddChild('Target', AInsertIndex);
+  TXmlNodeEditor.SetAttribute(LTargetNode, 'Name', AName);
+  if not ADependsOn.IsEmpty then
+    TXmlNodeEditor.SetAttribute(LTargetNode, 'DependsOnTargets', ADependsOn);
+
+  LBuildNode := LTargetNode.AddChild('MSBuild');
+  TXmlNodeEditor.SetAttribute(LBuildNode, 'Projects', AProjectPath);
+  if not ASubTarget.IsEmpty then
+    TXmlNodeEditor.SetAttribute(LBuildNode, 'Targets', ASubTarget);
+end;
+
+procedure TGroupProjTransformer.AddAggregateTarget(const ARoot: IXMLNode;
+  const AName, ACallTargets: string; AInsertIndex: Integer);
+var
+  LTargetNode: IXMLNode;
+  LCallNode: IXMLNode;
+begin
+  LTargetNode := ARoot.AddChild('Target', AInsertIndex);
+  TXmlNodeEditor.SetAttribute(LTargetNode, 'Name', AName);
+  LCallNode := LTargetNode.AddChild('CallTarget');
+  TXmlNodeEditor.SetAttribute(LCallNode, 'Targets', ACallTargets);
+end;
+
 procedure TGroupProjTransformer.TransformDocument(const ADoc: IXMLDocument;
   AContext: TTransformContext);
+var
+  LRoot: IXMLNode;
+  LItemGroup: IXMLNode;
+  LMember: TGroupMemberEntry;
+  LMemberTarget: TTargetConfig;
+  LDepTargetName: string;
+  LDepTarget: TTargetConfig;
+  LDprojMembers: TGroupMemberList;
+  LProjectNode: IXMLNode;
+  LDepsNode: IXMLNode;
+  LDepRelPaths: TStringList;
+  LDepBaseNames: TStringList;
+  LDepCleanNames: TStringList;
+  LDepMakeNames: TStringList;
+  LAllBuild: TStringList;
+  LAllClean: TStringList;
+  LAllMake: TStringList;
+  I: Integer;
+  LChild: IXMLNode;
+  LInsertIndex: Integer;
+  LBaseName: string;
+  LRelPath: string;
 begin
-  // Reserved for future project-group transformations; preserves template XML as-is.
-  if (ADoc = nil) or (AContext = nil) then
+  if (not Assigned(ADoc)) or (not Assigned(AContext)) then
     raise ETargetTransformError.Create('Project group transform received nil input');
+
+  // Preserve template XML when [Group] Members is empty.
+  if AContext.TargetConfig.GroupMembers.Count = 0 then
+    Exit;
+
+  if not Assigned(AContext.TargetCatalog) then
+    raise ETargetTransformError.Create(
+      Format('Target catalog is required to transform project group "%s"',
+        [AContext.TargetConfig.Name]),
+      AContext.TargetConfig.Name, AContext.TargetConfig.OutputPath);
+
+  LRoot := ADoc.DocumentElement;
+  LItemGroup := FindProjectsItemGroup(LRoot);
+  TXmlNodeEditor.RemoveChildElements(LItemGroup, 'Projects');
+
+  // Non-owning list referencing entries owned by AContext.TargetConfig.GroupMembers.
+  LDprojMembers := TGroupMemberList.Create(False);
+  LAllBuild := TStringList.Create;
+  LAllClean := TStringList.Create;
+  LAllMake := TStringList.Create;
+  try
+    for LMember in AContext.TargetConfig.GroupMembers do
+    begin
+      if not AContext.TargetCatalog.TryGetValue(LMember.TargetName, LMemberTarget) then
+        raise ETargetTransformError.Create(
+          Format('Group "%s" references unknown member target "%s"',
+            [AContext.TargetConfig.Name, LMember.TargetName]),
+          AContext.TargetConfig.Name, AContext.TargetConfig.OutputPath);
+
+      // Include only .dproj targets inside <Projects>; paired .dpk targets are built by the engine.
+      if LMemberTarget.Kind = tkDproj then
+        LDprojMembers.Add(LMember);
+    end;
+
+    // Rebuild <Projects> entries in <ItemGroup>.
+    for LMember in LDprojMembers do
+    begin
+      LMemberTarget := AContext.TargetCatalog[LMember.TargetName];
+      LRelPath := MakeRelativeToOutput(AContext, LMemberTarget.OutputPath);
+      LProjectNode := LItemGroup.AddChild('Projects');
+      TXmlNodeEditor.SetAttribute(LProjectNode, 'Include', LRelPath);
+
+      LDepRelPaths := TStringList.Create;
+      try
+        for LDepTargetName in LMember.DependsOn do
+        begin
+          if AContext.TargetCatalog.TryGetValue(LDepTargetName, LDepTarget) and
+            (LDepTarget.Kind = tkDproj) then
+            LDepRelPaths.Add(MakeRelativeToOutput(AContext, LDepTarget.OutputPath));
+        end;
+        LDepsNode := LProjectNode.AddChild('Dependencies');
+        if LDepRelPaths.Count > 0 then
+          LDepsNode.Text := string.Join(';', LDepRelPaths.ToStringArray);
+      finally
+        LDepRelPaths.Free;
+      end;
+    end;
+
+    // Remove existing <Target> nodes and insert rebuilt targets before <Import>.
+    TXmlNodeEditor.RemoveChildElements(LRoot, 'Target');
+    LInsertIndex := LRoot.ChildNodes.Count;
+    for I := 0 to LRoot.ChildNodes.Count - 1 do
+    begin
+      LChild := LRoot.ChildNodes[I];
+      if (LChild.NodeType = ntElement) and (LChild.NodeName = 'Import') then
+      begin
+        LInsertIndex := I;
+        Break;
+      end;
+    end;
+
+    for LMember in LDprojMembers do
+    begin
+      LMemberTarget := AContext.TargetCatalog[LMember.TargetName];
+      LRelPath := MakeRelativeToOutput(AContext, LMemberTarget.OutputPath);
+      LBaseName := TPath.GetFileNameWithoutExtension(LMemberTarget.OutputPath);
+
+      LDepBaseNames := TStringList.Create;
+      LDepCleanNames := TStringList.Create;
+      LDepMakeNames := TStringList.Create;
+      try
+        for LDepTargetName in LMember.DependsOn do
+        begin
+          if AContext.TargetCatalog.TryGetValue(LDepTargetName, LDepTarget) and
+            (LDepTarget.Kind = tkDproj) then
+          begin
+            LDepBaseNames.Add(TPath.GetFileNameWithoutExtension(LDepTarget.OutputPath));
+            LDepCleanNames.Add(TPath.GetFileNameWithoutExtension(LDepTarget.OutputPath) + ':Clean');
+            LDepMakeNames.Add(TPath.GetFileNameWithoutExtension(LDepTarget.OutputPath) + ':Make');
+          end;
+        end;
+
+        AddProjectTarget(LRoot, LBaseName,
+          string.Join(';', LDepBaseNames.ToStringArray), LRelPath, '', LInsertIndex);
+        Inc(LInsertIndex);
+        AddProjectTarget(LRoot, LBaseName + ':Clean',
+          string.Join(';', LDepCleanNames.ToStringArray), LRelPath, 'Clean', LInsertIndex);
+        Inc(LInsertIndex);
+        AddProjectTarget(LRoot, LBaseName + ':Make',
+          string.Join(';', LDepMakeNames.ToStringArray), LRelPath, 'Make', LInsertIndex);
+        Inc(LInsertIndex);
+      finally
+        LDepMakeNames.Free;
+        LDepCleanNames.Free;
+        LDepBaseNames.Free;
+      end;
+
+      LAllBuild.Add(LBaseName);
+      LAllClean.Add(LBaseName + ':Clean');
+      LAllMake.Add(LBaseName + ':Make');
+    end;
+
+    if LAllBuild.Count > 0 then
+    begin
+      AddAggregateTarget(LRoot, 'Build',
+        string.Join(';', LAllBuild.ToStringArray), LInsertIndex);
+      Inc(LInsertIndex);
+      AddAggregateTarget(LRoot, 'Clean',
+        string.Join(';', LAllClean.ToStringArray), LInsertIndex);
+      Inc(LInsertIndex);
+      AddAggregateTarget(LRoot, 'Make',
+        string.Join(';', LAllMake.ToStringArray), LInsertIndex);
+    end;
+  finally
+    LAllMake.Free;
+    LAllClean.Free;
+    LAllBuild.Free;
+    LDprojMembers.Free;
+  end;
 end;
 
 { TDpkTransformer }
@@ -433,6 +801,124 @@ begin
       Format('Package template "%s" contains null bytes and cannot be treated as text',
         [ATemplatePath]),
       '', ATemplatePath);
+end;
+
+function TDpkTransformer.UpdatePackageName(const ASource, AOutputPath,
+  ATargetName: string): string;
+var
+  LNewBaseName: string;
+  LLower: string;
+  LStartPos: Integer;
+  LSemiPos: Integer;
+begin
+  Result := ASource;
+  LNewBaseName := TPath.GetFileNameWithoutExtension(AOutputPath.Trim);
+  if LNewBaseName.IsEmpty then
+    Exit;
+
+  if not IsValidIdent(LNewBaseName, False) then
+    raise ETargetTransformError.Create(
+      Format('Output basename "%s" is not a valid Pascal package identifier',
+        [LNewBaseName]),
+      ATargetName, AOutputPath);
+
+  LLower := ASource.ToLower;
+  LStartPos := Pos(#10'package ', LLower);
+  if LStartPos > 0 then
+    Inc(LStartPos)
+  else if SameText(Copy(ASource, 1, 8), 'package ') then
+    LStartPos := 1
+  else
+    Exit;
+
+  LSemiPos := Pos(';', ASource, LStartPos);
+  if LSemiPos > LStartPos then
+    Result := Copy(ASource, 1, LStartPos - 1) +
+      Format('package %s;', [LNewBaseName]) +
+      Copy(ASource, LSemiPos + 1, MaxInt);
+end;
+
+function TDpkTransformer.UpdateRequires(const ASource: string;
+  AContext: TTransformContext): string;
+var
+  LDeps: TStringList;
+  I: Integer;
+  LDepName: string;
+  LTerminator: string;
+  LBlock: string;
+  LLower: string;
+  LStartPos: Integer;
+  LSemiPos: Integer;
+  LEndPos: Integer;
+begin
+  // Preserve template requires clause when [Dependencies] is empty.
+  if AContext.TargetConfig.Dependencies.Count = 0 then
+    Exit(ASource);
+
+  LDeps := TStringList.Create;
+  try
+    for I := 0 to AContext.TargetConfig.Dependencies.Count - 1 do
+    begin
+      LDepName := AContext.TargetConfig.Dependencies[I].Trim;
+      if LDepName.IsEmpty then
+        Continue;
+      if SameText(TPath.GetExtension(LDepName), '.dcp') then
+        LDepName := TPath.GetFileNameWithoutExtension(LDepName);
+      if not IsValidIdent(LDepName, True) then
+        raise ETargetTransformError.Create(
+          Format('Invalid dependency identifier "%s" in target "%s"',
+            [LDepName, AContext.TargetConfig.Name]),
+          AContext.TargetConfig.Name, AContext.TargetConfig.OutputPath);
+      LDeps.Add(LDepName);
+    end;
+
+    if LDeps.Count = 0 then
+      Exit(ASource);
+
+    LBlock := 'requires' + sLineBreak;
+    for I := 0 to LDeps.Count - 1 do
+    begin
+      if I < LDeps.Count - 1 then
+        LTerminator := ','
+      else
+        LTerminator := ';';
+      LBlock := LBlock + Format('  %s%s', [LDeps[I], LTerminator]) + sLineBreak;
+    end;
+  finally
+    LDeps.Free;
+  end;
+
+  LLower := ASource.ToLower;
+  LStartPos := Pos(#10'requires', LLower);
+  if LStartPos > 0 then
+    Inc(LStartPos)
+  else
+  begin
+    LStartPos := Pos('requires', LLower);
+    if (LStartPos > 1) and (LLower[LStartPos - 1] > #32) then
+      LStartPos := 0;
+  end;
+
+  if LStartPos > 0 then
+  begin
+    LSemiPos := Pos(';', ASource, LStartPos);
+    if LSemiPos > LStartPos then
+      Exit(Copy(ASource, 1, LStartPos - 1) + LBlock +
+        Copy(ASource, LSemiPos + 1, MaxInt));
+  end;
+
+  // Insert before 'contains' if present, otherwise before final 'end.'.
+  LStartPos := Pos(#10'contains', LLower);
+  if LStartPos > 0 then
+    Exit(Copy(ASource, 1, LStartPos) + LBlock + sLineBreak +
+      Copy(ASource, LStartPos + 1, MaxInt));
+
+  LEndPos := LLower.LastIndexOf('end.');
+  if LEndPos >= 0 then
+    Result := Copy(ASource, 1, LEndPos) + LBlock + sLineBreak +
+      Copy(ASource, LEndPos + 1, MaxInt)
+  else
+    Result := ASource + sLineBreak + LBlock;
 end;
 
 function TDpkTransformer.BuildContainsBlock(
@@ -570,7 +1056,10 @@ begin
 
   LContent := ReadValidatedTemplate(LTemplatePath,
     AContext.MasterConfig.MaxFileSizeBytes);
+  LContent := UpdatePackageName(LContent, AContext.TargetConfig.OutputPath,
+    AContext.TargetConfig.Name);
   LContent := InjectResourceDirectives(LContent, AContext);
+  LContent := UpdateRequires(LContent, AContext);
   LContent := ReplaceOrInsertContains(LContent, BuildContainsBlock(AContext));
 
   if not AContext.DryRun then
