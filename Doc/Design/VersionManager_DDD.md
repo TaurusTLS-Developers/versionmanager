@@ -205,6 +205,7 @@ Kind=dproj                ; dproj | groupproj | dpk | lpk | lpi | dspec
 Template=templates/MyPackage_RT.dproj.template
 Output=Packages/Delphi/MyPackage_RT.dproj
 PackageType=RunTime       ; RunTime | Designtime | Application
+LibSuffix=auto            ; omitted = no suffix | auto | explicit version (e.g. 230)
 
 [Units]
 Include=Source/*.pas;Source/Core/*.pas
@@ -290,9 +291,9 @@ TaurusTLS: 1.1.0.61
 
 | Target Kind | Transformer Class | Mechanism | Notes |
 | :--- | :--- | :--- | :--- |
-| `.dproj` | `TDprojTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<VerInfo_*>`, `<VerInfo_Keys>`, `<DCCReference>` Pascal units and optional `*.dcp` dependencies (`[Dependencies]`), merges macro-safe `[Compiler.*]` paths/defines (preserving `$(INDY)` etc.), and syncs project identity when output basename differs from template. |
+| `.dproj` | `TDprojTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<VerInfo_*>`, `<VerInfo_Keys>`, `<DllSuffix>` (`LibSuffix` omitted removes it, `auto` sets `$(Auto)`, explicit version sets that value), `<DCCReference>` Pascal units and optional `*.dcp` dependencies (`[Dependencies]`), merges macro-safe `[Compiler.*]` paths/defines (preserving `$(INDY)` etc.), and syncs project identity when output basename differs from template. |
 | `.groupproj` | `TGroupProjTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Preserves template XML when `[Group] Members` is empty; otherwise rebuilds `<ItemGroup>` `<Projects>` and MSBuild `<Target>` blocks from catalog-resolved member `.dproj` targets. Engine auto-includes member and paired `.dpk` targets when a group is selected. |
-| `.dpk` | `TDpkTransformer` | Structured section writer | Directly updates `contains` unit list, resource directives, optional `package <Name>;` rename when output basename differs, and optional `requires` block when `[Dependencies]` is non-empty (no `{$IFDEF}` required in `.dpk`). |
+| `.dpk` | `TDpkTransformer` | Structured section writer | Directly updates `{$LIBSUFFIX ...}` (`LibSuffix` omitted removes it, `auto` sets `{$LIBSUFFIX AUTO}`, explicit version sets `{$LIBSUFFIX '<version>'}`), `contains` unit list, resource directives, optional `package <Name>;` rename when output basename differs, and optional `requires` block when `[Dependencies]` is non-empty (no `{$IFDEF}` required in `.dpk`). |
 | `.lpk` | `TLpkTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<Package><Version>`, injects `<Files>` (units, forms, `.lrs` resources, `HasRegisterProc`), and `<RequiredPkgs>`. Empirical `Temp/laz_exp/` verification confirmed `lazbuild` auto-generates `<package>.pas` from `.lpk`. |
 | `.lpi` | `TLpiTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<VersionInfo>`, `<Units>`, `<RequiredPackages>`, and `<CompilerOptions>` defines/search paths. |
 | `.dspec` | `TDspecTransformer` | Structured JSON/metadata updater | Updates package `version` and `files` / `projects` metadata cleanly. |
