@@ -243,6 +243,7 @@ type
   TMasterConfig = class
   private
     FWorkspaceRoot: string;
+    FConfigRoot: string;
     FVersionFile: string;
     FVersionCompatFile: string;
     FVersionIncludeFile: string;
@@ -251,10 +252,18 @@ type
     FTargetsConfigDir: string;
     FMaxFileSizeBytes: Int64;
     FExcludedDirs: TStringList;
+    function ResolveConfigAsset(const ARelOrAbsPath: string;
+      AExpectDirectory: Boolean): string;
   public
     constructor Create;
     destructor Destroy; override;
+    /// <summary>Resolves a config directory relative to WorkspaceRoot, falling back to ConfigRoot and its parent directory.</summary>
+    function ResolveConfigDir(const ARelOrAbsPath: string): string;
+    /// <summary>Resolves a config or template file relative to WorkspaceRoot, falling back to ConfigRoot and its parent directory.</summary>
+    function ResolveConfigFile(const ARelOrAbsPath: string): string;
     property WorkspaceRoot: string read FWorkspaceRoot write FWorkspaceRoot;
+    /// <summary>Directory containing the loaded master INI file, used as fallback root for external configs and templates.</summary>
+    property ConfigRoot: string read FConfigRoot write FConfigRoot;
     property VersionFile: string read FVersionFile write FVersionFile;
     property VersionCompatFile: string read FVersionCompatFile write FVersionCompatFile;
     property VersionIncludeFile: string read FVersionIncludeFile write FVersionIncludeFile;
@@ -725,6 +734,64 @@ destructor TMasterConfig.Destroy;
 begin
   FreeAndNil(FExcludedDirs);
   inherited Destroy;
+end;
+
+function TMasterConfig.ResolveConfigAsset(const ARelOrAbsPath: string;
+  AExpectDirectory: Boolean): string;
+
+  function AssetExists(const APath: string): Boolean;
+  begin
+    if AExpectDirectory then
+      Result := TDirectory.Exists(APath)
+    else
+      Result := TFile.Exists(APath);
+  end;
+
+var
+  LNormalized: string;
+  LPrimary: string;
+  LCandidate: string;
+  LParent: string;
+begin
+  LNormalized := TPathHelper.NormalizeHostPath(ARelOrAbsPath, ARelOrAbsPath);
+  if LNormalized.IsEmpty then
+    Exit('');
+
+  if TPath.IsPathRooted(LNormalized) then
+    Exit(TPath.GetFullPath(LNormalized));
+
+  LPrimary := TPathHelper.ResolvePath(FWorkspaceRoot, LNormalized);
+  if AssetExists(LPrimary) then
+    Exit(LPrimary);
+
+  // When -c points outside --workspace, also look alongside the master INI and its parent folder.
+  if not FConfigRoot.Trim.IsEmpty then
+  begin
+    LCandidate := TPathHelper.ResolvePath(FConfigRoot, LNormalized);
+    if AssetExists(LCandidate) then
+      Exit(LCandidate);
+
+    LParent := TPath.GetDirectoryName(
+      FConfigRoot.TrimRight([TPath.DirectorySeparatorChar, '/']));
+    if not LParent.IsEmpty then
+    begin
+      LCandidate := TPathHelper.ResolvePath(LParent, LNormalized);
+      if AssetExists(LCandidate) then
+        Exit(LCandidate);
+    end;
+  end;
+
+  Result := LPrimary;
+end;
+
+function TMasterConfig.ResolveConfigDir(const ARelOrAbsPath: string): string;
+begin
+  Result := ResolveConfigAsset(ARelOrAbsPath, True);
+end;
+
+function TMasterConfig.ResolveConfigFile(const ARelOrAbsPath: string): string;
+begin
+  Result := ResolveConfigAsset(ARelOrAbsPath, False);
 end;
 
 { TResolvedTargetFiles }

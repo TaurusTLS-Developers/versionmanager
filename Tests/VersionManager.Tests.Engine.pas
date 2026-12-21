@@ -47,6 +47,9 @@ type
 
     [Test]
     procedure Engine_StrictValidation_RejectsUnknownTargetFilterAndMissingTemplate;
+
+    [Test]
+    procedure Engine_ExternalConfig_ResolvesTargetsAndTemplatesOutsideWorkspace;
   end;
 
 implementation
@@ -166,7 +169,7 @@ end;
 
 procedure TVersionManagerEngineTests.Setup;
 begin
-  FTempDir := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), 'EngineTest');
+  FTempDir := TPath.Combine(TPath.GetDirectoryName(TPath.GetFullPath(ParamStr(0))), 'EngineTest');
   if TDirectory.Exists(FTempDir) then
     TDirectory.Delete(FTempDir, True);
   TDirectory.CreateDirectory(FTempDir);
@@ -564,6 +567,91 @@ begin
       Assert.IsFalse(LResult.Success);
       Assert.AreEqual(Integer(ExitCodeTransformError), LResult.ExitCode);
       Assert.IsTrue(LResult.Errors.Text.Contains('Template file not found'));
+    finally
+      LResult.Free;
+    end;
+  finally
+    LRequest.Free;
+    LEngine.Free;
+    LRegistry.Free;
+  end;
+end;
+
+procedure TVersionManagerEngineTests.Engine_ExternalConfig_ResolvesTargetsAndTemplatesOutsideWorkspace;
+var
+  LWorkspaceDir: string;
+  LExternalDir: string;
+  LConfigPath: string;
+  LRegistry: TTransformerRegistry;
+  LEngine: TVersionManagerEngine;
+  LRequest: TEngineRequest;
+  LResult: TEngineResult;
+  LOutDproj: string;
+begin
+  LWorkspaceDir := TPath.Combine(FTempDir, 'Workspace');
+  LExternalDir := TPath.Combine(FTempDir, 'ExternalRepo');
+  LConfigPath := TPath.Combine(LExternalDir, TPath.Combine('config', 'versionmanager.ini'));
+
+  WriteFixture('Workspace/version.ini',
+    '[Version]' + sLineBreak +
+    'Product=ExtDemo' + sLineBreak +
+    'Major=2' + sLineBreak +
+    'Minor=1' + sLineBreak +
+    'Release=0' + sLineBreak +
+    'Build=7' + sLineBreak +
+    'LastChange=2026-12-01T00:00:00Z' + sLineBreak);
+  WriteFixture('Workspace/Source/Alpha.pas',
+    'unit Alpha;' + sLineBreak + 'interface' + sLineBreak +
+    'implementation' + sLineBreak + 'end.' + sLineBreak);
+
+  WriteFixture('ExternalRepo/config/versionmanager.ini',
+    '[Repository]' + sLineBreak +
+    'VersionFile=version.ini' + sLineBreak +
+    'TemplatesDir=templates' + sLineBreak +
+    'TargetsConfigDir=config/targets' + sLineBreak);
+  WriteFixture('ExternalRepo/config/targets/delphi.ini',
+    '[Target]' + sLineBreak +
+    'Name=ExtDelphi' + sLineBreak +
+    'Kind=dproj' + sLineBreak +
+    'Template=templates/Demo.dproj' + sLineBreak +
+    'Output=Out/Delphi/Demo.dproj' + sLineBreak +
+    '[Units]' + sLineBreak +
+    'Include=Source/*.pas' + sLineBreak);
+  WriteFixture('ExternalRepo/templates/Demo.dproj',
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+    '  <PropertyGroup><MainSource>Demo.dpk</MainSource></PropertyGroup>' +
+    '  <PropertyGroup Condition="''$(Base)''!=''''"/>' +
+    '  <ItemGroup><DelphiCompile Include="$(MainSource)"/></ItemGroup>' +
+    '</Project>');
+
+  LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
+  LEngine := TVersionManagerFactory.CreateEngine(nil, LRegistry);
+  LRequest := TEngineRequest.Create;
+  try
+    LRequest.WorkspaceDir := LWorkspaceDir;
+    LRequest.ConfigPath := LConfigPath;
+
+    LRequest.Action := caValidate;
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsTrue(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeSuccess), LResult.ExitCode);
+      Assert.AreEqual(1, LResult.ProcessedTargets.Count);
+    finally
+      LResult.Free;
+    end;
+
+    LRequest.Action := caGenerate;
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsTrue(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeSuccess), LResult.ExitCode);
+      Assert.AreEqual(1, LResult.ProcessedTargets.Count);
+      LOutDproj := TPath.Combine(LWorkspaceDir,
+        TPath.Combine('Out', TPath.Combine('Delphi', 'Demo.dproj')));
+      Assert.IsTrue(TFile.Exists(LOutDproj));
+      Assert.IsTrue(TFile.ReadAllText(LOutDproj, TEncoding.UTF8).Contains('Alpha.pas'));
+      Assert.IsFalse(TDirectory.Exists(TPath.Combine(LExternalDir, 'Out')));
     finally
       LResult.Free;
     end;

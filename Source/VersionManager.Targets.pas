@@ -101,7 +101,7 @@ begin
       Format('Target "%s" does not specify a template path', [AContext.TargetConfig.Name]),
       AContext.TargetConfig.Name, AContext.TargetConfig.OutputPath);
 
-  Result := TPathHelper.ResolvePath(AContext.MasterConfig.WorkspaceRoot, LRaw);
+  Result := AContext.MasterConfig.ResolveConfigFile(LRaw);
   if not TFile.Exists(Result) then
     raise ETargetTransformError.Create(
       Format('Template file not found for target "%s": %s',

@@ -266,6 +266,7 @@ begin
   TSanitizer.ValidateFileSize(LNormalizedPath, FMaxFileSizeBytes);
 
   Result := TMasterConfig.Create;
+  Result.ConfigRoot := TPath.GetDirectoryName(TPath.GetFullPath(LNormalizedPath));
   LIni := nil;
   try
     try

@@ -179,8 +179,7 @@ var
   LTargetsDir: string;
   LRepo: TConfigRepository;
 begin
-  LTargetsDir := TPathHelper.ResolvePath(AMaster.WorkspaceRoot,
-    AMaster.TargetsConfigDir);
+  LTargetsDir := AMaster.ResolveConfigDir(AMaster.TargetsConfigDir);
   LRepo := TConfigRepository.Create(AMaster.MaxFileSizeBytes);
   try
     Result := LRepo.LoadTargetConfigs(LTargetsDir, nil);
@@ -462,8 +461,7 @@ begin
   begin
     LIncludePath := TPathHelper.ResolvePath(AMaster.WorkspaceRoot,
       AMaster.VersionIncludeFile);
-    LTemplatePath := TPathHelper.ResolvePath(AMaster.WorkspaceRoot,
-      AMaster.VersionIncludeTemplate);
+    LTemplatePath := AMaster.ResolveConfigFile(AMaster.VersionIncludeTemplate);
     LIncludeWriter := TVersionIncludeWriter.Create(LTemplatePath,
       AMaster.MaxFileSizeBytes);
     try
@@ -556,8 +554,7 @@ begin
           begin
             LTarget := LTargets[LTargetName];
             FRegistry.ResolveForTarget(LTarget);
-            LTemplatePath := TPathHelper.ResolvePath(LMaster.WorkspaceRoot,
-              LTarget.TemplatePath);
+            LTemplatePath := LMaster.ResolveConfigFile(LTarget.TemplatePath);
             if LTarget.TemplatePath.Trim.IsEmpty or (not TFile.Exists(LTemplatePath)) then
               raise EConfigError.Create(
                 Format('Template file not found for target "%s": %s',
