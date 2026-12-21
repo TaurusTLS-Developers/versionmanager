@@ -41,6 +41,9 @@ type
 
     [Test]
     procedure Engine_Execute_MapsDomainExceptionsToExpectedExitCodes;
+
+    [Test]
+    procedure Engine_Generate_ExpandsGroupMembersAndPairedDpkAndValidatesMissingMember;
   end;
 
 implementation
@@ -404,6 +407,91 @@ begin
     LEngine.Free;
     LRegistry.Free;
     LLogger.Free;
+  end;
+end;
+
+procedure TVersionManagerEngineTests.Engine_Generate_ExpandsGroupMembersAndPairedDpkAndValidatesMissingMember;
+var
+  LRegistry: TTransformerRegistry;
+  LEngine: TVersionManagerEngine;
+  LRequest: TEngineRequest;
+  LResult: TEngineResult;
+begin
+  CreateStandardWorkspace;
+  WriteFixture('templates/DemoDelphi.dpk',
+    'package DemoDelphi;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    'requires' + sLineBreak +
+    '  rtl;' + sLineBreak +
+    'end.' + sLineBreak);
+  WriteFixture('templates/DemoAll.groupproj',
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+    '  <ItemGroup><Projects Include="Placeholder.dproj"><Dependencies/></Projects></ItemGroup>' +
+    '  <Import Project="$(BDS)\Bin\CodeGear.Group.Targets"/>' +
+    '</Project>');
+  WriteFixture('targets/delphi_dpk.ini',
+    '[Target]' + sLineBreak +
+    'Name=DemoDelphi_dpk' + sLineBreak +
+    'Kind=dpk' + sLineBreak +
+    'Template=templates/DemoDelphi.dpk' + sLineBreak +
+    'Output=Out/Delphi/DemoDelphi.dpk' + sLineBreak +
+    'PackageType=RunTime' + sLineBreak +
+    '[Units]' + sLineBreak +
+    'Include=Source/*.pas' + sLineBreak);
+  WriteFixture('targets/group.ini',
+    '[Target]' + sLineBreak +
+    'Name=DemoGroup' + sLineBreak +
+    'Kind=groupproj' + sLineBreak +
+    'Template=templates/DemoAll.groupproj' + sLineBreak +
+    'Output=Out/Delphi/DemoAll.groupproj' + sLineBreak +
+    '[Group]' + sLineBreak +
+    'Members=DemoDelphi' + sLineBreak);
+
+  LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
+  LEngine := TVersionManagerFactory.CreateEngine(nil, LRegistry);
+  LRequest := TEngineRequest.Create;
+  try
+    LRequest.Action := caGenerate;
+    LRequest.WorkspaceDir := FTempDir;
+    LRequest.ConfigPath := 'versionmanager.ini';
+    LRequest.Overrides.TargetFilter.Add('DemoGroup');
+
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsTrue(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeSuccess), LResult.ExitCode);
+      // DemoDelphi (.dproj), paired DemoDelphi_dpk (.dpk), and DemoGroup (.groupproj) last.
+      Assert.AreEqual(3, LResult.ProcessedTargets.Count);
+      Assert.AreEqual('DemoGroup', LResult.ProcessedTargets[2]);
+      Assert.IsTrue(FixtureExists('Out/Delphi/DemoDelphi.dproj'));
+      Assert.IsTrue(FixtureExists('Out/Delphi/DemoDelphi.dpk'));
+      Assert.IsTrue(ReadFixture('Out/Delphi/DemoAll.groupproj').Contains('Include="DemoDelphi.dproj"'));
+      Assert.IsFalse(FixtureExists('Out/Lazarus/DemoLaz.lpk'));
+    finally
+      LResult.Free;
+    end;
+
+    // Unknown group member must fail validation with ExitCodeConfigError (3).
+    WriteFixture('targets/group.ini',
+      '[Target]' + sLineBreak +
+      'Name=DemoGroup' + sLineBreak +
+      'Kind=groupproj' + sLineBreak +
+      'Template=templates/DemoAll.groupproj' + sLineBreak +
+      'Output=Out/Delphi/DemoAll.groupproj' + sLineBreak +
+      '[Group]' + sLineBreak +
+      'Members=DoesNotExist' + sLineBreak);
+    LRequest.Action := caValidate;
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeConfigError), LResult.ExitCode);
+    finally
+      LResult.Free;
+    end;
+  finally
+    LRequest.Free;
+    LEngine.Free;
+    LRegistry.Free;
   end;
 end;
 

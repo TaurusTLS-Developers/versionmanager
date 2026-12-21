@@ -40,15 +40,21 @@ type
     procedure LogError(const AMessage: string);
     function ResolveConfigPath(ARequest: TEngineRequest): string;
     function LoadMasterConfig(ARequest: TEngineRequest): TMasterConfig;
-    function LoadFilteredTargets(ARequest: TEngineRequest;
-      AMaster: TMasterConfig): TTargetConfigMap;
+    function LoadFullCatalog(AMaster: TMasterConfig): TTargetConfigMap;
+    procedure ValidateGroupReferences(ACatalog: TTargetConfigMap);
+    function IsTargetExcluded(const ATargetName: string;
+      AExcludes: TStrings): Boolean;
+    procedure ExpandGroupSelection(const ATargetName: string;
+      ACatalog, ASelected: TTargetConfigMap; AExcludes: TStrings);
+    function SelectExecutionTargets(ARequest: TEngineRequest;
+      ACatalog: TTargetConfigMap): TTargetConfigMap;
     function GetSortedTargetNames(ATargets: TTargetConfigMap): TArray<string>;
     function LoadVersionInfo(AMaster: TMasterConfig): TVersionInfo;
     procedure WriteVersionArtifacts(ARequest: TEngineRequest;
       AMaster: TMasterConfig; const AVersion: TVersionInfo;
       AResult: TEngineResult);
     procedure RunGenerationPipeline(ARequest: TEngineRequest;
-      AMaster: TMasterConfig; ATargets: TTargetConfigMap;
+      AMaster: TMasterConfig; ACatalog, ATargets: TTargetConfigMap;
       const AVersion: TVersionInfo; AResult: TEngineResult);
     function ExecuteValidate(ARequest: TEngineRequest;
       AResult: TEngineResult): Byte;
@@ -167,54 +173,224 @@ begin
   end;
 end;
 
-function TVersionManagerEngine.LoadFilteredTargets(ARequest: TEngineRequest;
+function TVersionManagerEngine.LoadFullCatalog(
   AMaster: TMasterConfig): TTargetConfigMap;
 var
   LTargetsDir: string;
-  LFilter: TStrings;
   LRepo: TConfigRepository;
-  LNames: TArray<string>;
-  LName: string;
-  LExcluded: string;
 begin
   LTargetsDir := TPathHelper.ResolvePath(AMaster.WorkspaceRoot,
     AMaster.TargetsConfigDir);
-  if ARequest.Overrides.TargetFilter.Count > 0 then
-    LFilter := ARequest.Overrides.TargetFilter
-  else
-    LFilter := nil;
-
   LRepo := TConfigRepository.Create(AMaster.MaxFileSizeBytes);
   try
-    Result := LRepo.LoadTargetConfigs(LTargetsDir, LFilter);
+    Result := LRepo.LoadTargetConfigs(LTargetsDir, nil);
   finally
     LRepo.Free;
   end;
+end;
 
-  if ARequest.Overrides.ExcludeTargets.Count = 0 then
+procedure TVersionManagerEngine.ValidateGroupReferences(
+  ACatalog: TTargetConfigMap);
+
+  procedure Visit(ATarget: TTargetConfig;
+    AState: TDictionary<string, Integer>);
+  var
+    LMember: TGroupMemberEntry;
+    LMemberTarget: TTargetConfig;
+    LDepName: string;
+    LCurState: Integer;
+  begin
+    if AState.TryGetValue(ATarget.Name, LCurState) then
+    begin
+      if LCurState = 1 then
+        raise EConfigError.Create(
+          Format('Circular [Group] reference detected involving target "%s"',
+            [ATarget.Name]),
+          '', 'Group', 'Members');
+      Exit;
+    end;
+
+    AState.AddOrSetValue(ATarget.Name, 1);
+    for LMember in ATarget.GroupMembers do
+    begin
+      if not ACatalog.TryGetValue(LMember.TargetName, LMemberTarget) then
+        raise EConfigError.Create(
+          Format('Group "%s" references unknown member target "%s"',
+            [ATarget.Name, LMember.TargetName]),
+          '', 'Group', 'Members');
+
+      for LDepName in LMember.DependsOn do
+      begin
+        if not ACatalog.ContainsKey(LDepName) then
+          raise EConfigError.Create(
+            Format('Group "%s" member "%s" references unknown dependency "%s"',
+              [ATarget.Name, LMember.TargetName, LDepName]),
+            '', 'Group', 'Members');
+      end;
+
+      if LMemberTarget.GroupMembers.Count > 0 then
+        Visit(LMemberTarget, AState);
+    end;
+    AState.AddOrSetValue(ATarget.Name, 2);
+  end;
+
+var
+  LState: TDictionary<string, Integer>;
+  LTarget: TTargetConfig;
+begin
+  LState := TDictionary<string, Integer>.Create(TIStringComparer.Ordinal);
+  try
+    for LTarget in ACatalog.Values do
+    begin
+      if LTarget.GroupMembers.Count > 0 then
+        Visit(LTarget, LState);
+    end;
+  finally
+    LState.Free;
+  end;
+end;
+
+function TVersionManagerEngine.IsTargetExcluded(const ATargetName: string;
+  AExcludes: TStrings): Boolean;
+var
+  LExcluded: string;
+begin
+  if not Assigned(AExcludes) then
+    Exit(False);
+
+  for LExcluded in AExcludes do
+  begin
+    if SameText(ATargetName, LExcluded.Trim) then
+      Exit(True);
+  end;
+  Result := False;
+end;
+
+procedure TVersionManagerEngine.ExpandGroupSelection(const ATargetName: string;
+  ACatalog, ASelected: TTargetConfigMap; AExcludes: TStrings);
+var
+  LTarget: TTargetConfig;
+  LMember: TGroupMemberEntry;
+  LMemberTarget: TTargetConfig;
+  LCandidate: TTargetConfig;
+  LPairedDpkPath: string;
+begin
+  if not ACatalog.TryGetValue(ATargetName, LTarget) then
+    Exit;
+  if LTarget.Kind <> tkGroupProj then
     Exit;
 
-  // Snapshot keys without sorting; order does not matter when removing excluded targets.
-  LNames := Result.Keys.ToArray;
-  for LName in LNames do
+  for LMember in LTarget.GroupMembers do
   begin
-    for LExcluded in ARequest.Overrides.ExcludeTargets do
+    if not ACatalog.TryGetValue(LMember.TargetName, LMemberTarget) then
+      Continue;
+    if IsTargetExcluded(LMemberTarget.Name, AExcludes) then
+      Continue;
+
+    if not ASelected.ContainsKey(LMemberTarget.Name) then
     begin
-      if SameText(LName, LExcluded.Trim) then
+      LogDebug('Including group member target "%s" from "%s"',
+        [LMemberTarget.Name, ATargetName]);
+      ASelected.Add(LMemberTarget.Name, LMemberTarget);
+      if LMemberTarget.Kind = tkGroupProj then
+        ExpandGroupSelection(LMemberTarget.Name, ACatalog, ASelected, AExcludes);
+    end;
+
+    // Auto-include any paired .dpk target sharing the same output directory and basename as a member .dproj.
+    if LMemberTarget.Kind = tkDproj then
+    begin
+      LPairedDpkPath := ChangeFileExt(LMemberTarget.OutputPath, '.dpk');
+      for LCandidate in ACatalog.Values do
       begin
-        LogDebug('Excluding target "%s" by CLI override', [LName]);
-        Result.Remove(LName);
-        Break;
+        if (LCandidate.Kind = tkDpk) and
+          SameText(LCandidate.OutputPath, LPairedDpkPath) and
+          (not IsTargetExcluded(LCandidate.Name, AExcludes)) and
+          (not ASelected.ContainsKey(LCandidate.Name)) then
+        begin
+          LogDebug('Including paired package source target "%s" for "%s"',
+            [LCandidate.Name, LMemberTarget.Name]);
+          ASelected.Add(LCandidate.Name, LCandidate);
+        end;
       end;
     end;
   end;
 end;
 
+function TVersionManagerEngine.SelectExecutionTargets(ARequest: TEngineRequest;
+  ACatalog: TTargetConfigMap): TTargetConfigMap;
+var
+  LFilterName: string;
+  LTarget: TTargetConfig;
+  LInitialNames: TArray<string>;
+  LName: string;
+begin
+  // Non-owning map referencing target instances owned by ACatalog.
+  Result := TTargetConfigMap.Create([], TIStringComparer.Ordinal);
+  try
+    if ARequest.Overrides.TargetFilter.Count > 0 then
+    begin
+      for LFilterName in ARequest.Overrides.TargetFilter do
+      begin
+        if not ACatalog.TryGetValue(LFilterName.Trim, LTarget) then
+          Continue;
+        if not IsTargetExcluded(LTarget.Name, ARequest.Overrides.ExcludeTargets) and
+          not Result.ContainsKey(LTarget.Name) then
+          Result.Add(LTarget.Name, LTarget);
+      end;
+    end
+    else
+    begin
+      for LTarget in ACatalog.Values do
+      begin
+        if not IsTargetExcluded(LTarget.Name, ARequest.Overrides.ExcludeTargets) then
+          Result.Add(LTarget.Name, LTarget);
+      end;
+    end;
+
+    LInitialNames := Result.Keys.ToArray;
+    for LName in LInitialNames do
+      ExpandGroupSelection(LName, ACatalog, Result,
+        ARequest.Overrides.ExcludeTargets);
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
 function TVersionManagerEngine.GetSortedTargetNames(
   ATargets: TTargetConfigMap): TArray<string>;
+var
+  LRegular: TList<string>;
+  LGroups: TList<string>;
+  LKey: string;
+  LTarget: TTargetConfig;
+  I: Integer;
 begin
-  Result := ATargets.Keys.ToArray;
-  TArray.Sort<string>(Result, TStringComparer.Ordinal);
+  // Process member projects/packages before .groupproj targets, sorting each tier ordinally.
+  LRegular := TList<string>.Create;
+  LGroups := TList<string>.Create;
+  try
+    for LKey in ATargets.Keys do
+    begin
+      LTarget := ATargets[LKey];
+      if LTarget.Kind = tkGroupProj then
+        LGroups.Add(LKey)
+      else
+        LRegular.Add(LKey);
+    end;
+
+    LRegular.Sort(TStringComparer.Ordinal);
+    LGroups.Sort(TStringComparer.Ordinal);
+
+    SetLength(Result, LRegular.Count + LGroups.Count);
+    for I := 0 to LRegular.Count - 1 do
+      Result[I] := LRegular[I];
+    for I := 0 to LGroups.Count - 1 do
+      Result[LRegular.Count + I] := LGroups[I];
+  finally
+    LGroups.Free;
+    LRegular.Free;
+  end;
 end;
 
 function TVersionManagerEngine.LoadVersionInfo(
@@ -281,7 +457,7 @@ begin
 end;
 
 procedure TVersionManagerEngine.RunGenerationPipeline(ARequest: TEngineRequest;
-  AMaster: TMasterConfig; ATargets: TTargetConfigMap;
+  AMaster: TMasterConfig; ACatalog, ATargets: TTargetConfigMap;
   const AVersion: TVersionInfo; AResult: TEngineResult);
 var
   LScanner: TSourceScanner;
@@ -304,7 +480,7 @@ begin
       LResolvedFiles := LScanner.ResolveFiles(LTarget, ARequest.Overrides);
       try
         LContext := TTransformContext.Create(AMaster, LTarget, AVersion,
-          LResolvedFiles, ARequest.DryRun);
+          LResolvedFiles, ARequest.DryRun, ACatalog);
         try
           LogInfo('Transforming target "%s" (dry-run=%s)',
             [LTarget.Name, BoolToStr(ARequest.DryRun, True)]);
@@ -333,6 +509,7 @@ function TVersionManagerEngine.ExecuteValidate(ARequest: TEngineRequest;
   AResult: TEngineResult): Byte;
 var
   LMaster: TMasterConfig;
+  LCatalog: TTargetConfigMap;
   LTargets: TTargetConfigMap;
   LVersion: TVersionInfo;
   LScanner: TSourceScanner;
@@ -344,39 +521,45 @@ var
 begin
   LMaster := LoadMasterConfig(ARequest);
   try
-    LTargets := LoadFilteredTargets(ARequest, LMaster);
+    LCatalog := LoadFullCatalog(LMaster);
     try
-      LVersion := LoadVersionInfo(LMaster);
-      AResult.Version := LVersion;
-
-      LScanner := TSourceScanner.Create(LMaster);
+      ValidateGroupReferences(LCatalog);
+      LTargets := SelectExecutionTargets(ARequest, LCatalog);
       try
-        LSortedNames := GetSortedTargetNames(LTargets);
-        for LTargetName in LSortedNames do
-        begin
-          LTarget := LTargets[LTargetName];
-          FRegistry.ResolveForTarget(LTarget);
-          LTemplatePath := TPathHelper.ResolvePath(LMaster.WorkspaceRoot,
-            LTarget.TemplatePath);
-          TSanitizer.ValidateFileSize(LTemplatePath, LMaster.MaxFileSizeBytes);
+        LVersion := LoadVersionInfo(LMaster);
+        AResult.Version := LVersion;
 
-          LResolvedFiles := LScanner.ResolveFiles(LTarget, ARequest.Overrides);
-          try
-            LogDebug('Validated target "%s" (%d units, %d forms, %d resources)',
-              [LTarget.Name, LResolvedFiles.Units.Count,
-               LResolvedFiles.ExplicitForms.Count,
-               LResolvedFiles.Resources.Count]);
-          finally
-            LResolvedFiles.Free;
+        LScanner := TSourceScanner.Create(LMaster);
+        try
+          LSortedNames := GetSortedTargetNames(LTargets);
+          for LTargetName in LSortedNames do
+          begin
+            LTarget := LTargets[LTargetName];
+            FRegistry.ResolveForTarget(LTarget);
+            LTemplatePath := TPathHelper.ResolvePath(LMaster.WorkspaceRoot,
+              LTarget.TemplatePath);
+            TSanitizer.ValidateFileSize(LTemplatePath, LMaster.MaxFileSizeBytes);
+
+            LResolvedFiles := LScanner.ResolveFiles(LTarget, ARequest.Overrides);
+            try
+              LogDebug('Validated target "%s" (%d units, %d forms, %d resources)',
+                [LTarget.Name, LResolvedFiles.Units.Count,
+                 LResolvedFiles.ExplicitForms.Count,
+                 LResolvedFiles.Resources.Count]);
+            finally
+              LResolvedFiles.Free;
+            end;
+
+            AResult.ProcessedTargets.Add(LTarget.Name);
           end;
-
-          AResult.ProcessedTargets.Add(LTarget.Name);
+        finally
+          LScanner.Free;
         end;
       finally
-        LScanner.Free;
+        LTargets.Free;
       end;
     finally
-      LTargets.Free;
+      LCatalog.Free;
     end;
   finally
     LMaster.Free;
@@ -391,6 +574,7 @@ function TVersionManagerEngine.ExecuteBump(ARequest: TEngineRequest;
   AResult: TEngineResult): Byte;
 var
   LMaster: TMasterConfig;
+  LCatalog: TTargetConfigMap;
   LTargets: TTargetConfigMap;
   LOldVersion: TVersionInfo;
   LNewVersion: TVersionInfo;
@@ -424,11 +608,18 @@ begin
 
     if ARequest.GenerateAfterBump then
     begin
-      LTargets := LoadFilteredTargets(ARequest, LMaster);
+      LCatalog := LoadFullCatalog(LMaster);
       try
-        RunGenerationPipeline(ARequest, LMaster, LTargets, LNewVersion, AResult);
+        ValidateGroupReferences(LCatalog);
+        LTargets := SelectExecutionTargets(ARequest, LCatalog);
+        try
+          RunGenerationPipeline(ARequest, LMaster, LCatalog, LTargets,
+            LNewVersion, AResult);
+        finally
+          LTargets.Free;
+        end;
       finally
-        LTargets.Free;
+        LCatalog.Free;
       end;
     end;
   finally
@@ -442,20 +633,28 @@ function TVersionManagerEngine.ExecuteGenerate(ARequest: TEngineRequest;
   AResult: TEngineResult): Byte;
 var
   LMaster: TMasterConfig;
+  LCatalog: TTargetConfigMap;
   LTargets: TTargetConfigMap;
   LVersion: TVersionInfo;
 begin
   LMaster := LoadMasterConfig(ARequest);
   try
-    LTargets := LoadFilteredTargets(ARequest, LMaster);
+    LCatalog := LoadFullCatalog(LMaster);
     try
-      LVersion := LoadVersionInfo(LMaster);
-      AResult.Version := LVersion;
+      ValidateGroupReferences(LCatalog);
+      LTargets := SelectExecutionTargets(ARequest, LCatalog);
+      try
+        LVersion := LoadVersionInfo(LMaster);
+        AResult.Version := LVersion;
 
-      WriteVersionArtifacts(ARequest, LMaster, LVersion, AResult);
-      RunGenerationPipeline(ARequest, LMaster, LTargets, LVersion, AResult);
+        WriteVersionArtifacts(ARequest, LMaster, LVersion, AResult);
+        RunGenerationPipeline(ARequest, LMaster, LCatalog, LTargets,
+          LVersion, AResult);
+      finally
+        LTargets.Free;
+      end;
     finally
-      LTargets.Free;
+      LCatalog.Free;
     end;
   finally
     LMaster.Free;
