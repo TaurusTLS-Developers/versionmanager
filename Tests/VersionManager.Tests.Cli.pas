@@ -91,7 +91,7 @@ end;
 
 procedure TVersionManagerCliTests.Setup;
 begin
-  FTempDir := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), 'CliTest');
+  FTempDir := TPath.Combine(TPath.GetDirectoryName(TPath.GetFullPath(ParamStr(0))), 'CliTest');
   if TDirectory.Exists(FTempDir) then
     TDirectory.Delete(FTempDir, True);
   TDirectory.CreateDirectory(FTempDir);
