@@ -227,6 +227,10 @@ Lazarus.Exclude=
 ; Package dependencies or required Lazarus packages
 Items=rtl;inet
 
+[Group]
+; For Kind=groupproj: ordered member target names with optional Member(Dep1,Dep2) syntax
+Members=
+
 [Compiler.Common]
 Defines=PROJECT_DEFINE
 SearchPaths=Source;Source/Core
@@ -286,9 +290,9 @@ TaurusTLS: 1.1.0.61
 
 | Target Kind | Transformer Class | Mechanism | Notes |
 | :--- | :--- | :--- | :--- |
-| `.dproj` | `TDprojTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<VerInfo_MajorVer>`, `<VerInfo_MinorVer>`, `<VerInfo_Release>`, `<VerInfo_Build>`, `<VerInfo_Keys>` across all platform `<PropertyGroup>` nodes; injects `<DCCReference>` items into unit anchor `<ItemGroup>`. |
-| `.groupproj` | `TGroupProjTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Reserved extension reusing `TXmlTargetTransformerBase`. |
-| `.dpk` | `TDpkTransformer` | Structured section writer | Directly updates `contains` unit list (RAD Studio IDE does not expand `{$I ...}` inside `.dpk`). |
+| `.dproj` | `TDprojTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<VerInfo_*>`, `<VerInfo_Keys>`, `<DCCReference>` Pascal units and optional `*.dcp` dependencies (`[Dependencies]`), merges macro-safe `[Compiler.*]` paths/defines (preserving `$(INDY)` etc.), and syncs project identity when output basename differs from template. |
+| `.groupproj` | `TGroupProjTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Preserves template XML when `[Group] Members` is empty; otherwise rebuilds `<ItemGroup>` `<Projects>` and MSBuild `<Target>` blocks from catalog-resolved member `.dproj` targets. Engine auto-includes member and paired `.dpk` targets when a group is selected. |
+| `.dpk` | `TDpkTransformer` | Structured section writer | Directly updates `contains` unit list, resource directives, optional `package <Name>;` rename when output basename differs, and optional `requires` block when `[Dependencies]` is non-empty (no `{$IFDEF}` required in `.dpk`). |
 | `.lpk` | `TLpkTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<Package><Version>`, injects `<Files>` (units, forms, `.lrs` resources, `HasRegisterProc`), and `<RequiredPkgs>`. Empirical `Temp/laz_exp/` verification confirmed `lazbuild` auto-generates `<package>.pas` from `.lpk`. |
 | `.lpi` | `TLpiTransformer` | Live XML DOM (`IXMLDocument` + `TXmlDocumentIO` / `TXmlNodeQuery` / `TXmlNodeEditor`) | Updates `<VersionInfo>`, `<Units>`, `<RequiredPackages>`, and `<CompilerOptions>` defines/search paths. |
 | `.dspec` | `TDspecTransformer` | Structured JSON/metadata updater | Updates package `version` and `files` / `projects` metadata cleanly. |
