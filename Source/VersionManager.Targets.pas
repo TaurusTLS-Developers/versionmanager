@@ -102,6 +102,11 @@ begin
       AContext.TargetConfig.Name, AContext.TargetConfig.OutputPath);
 
   Result := TPathHelper.ResolvePath(AContext.MasterConfig.WorkspaceRoot, LRaw);
+  if not TFile.Exists(Result) then
+    raise ETargetTransformError.Create(
+      Format('Template file not found for target "%s": %s',
+        [AContext.TargetConfig.Name, Result]),
+      AContext.TargetConfig.Name, Result);
 end;
 
 function TCustomTargetTransformer.ResolveOutputPath(

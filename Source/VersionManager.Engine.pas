@@ -327,12 +327,27 @@ begin
   // Non-owning map referencing target instances owned by ACatalog.
   Result := TTargetConfigMap.Create([], TIStringComparer.Ordinal);
   try
+    if Assigned(ARequest.Overrides.ExcludeTargets) then
+    begin
+      for LFilterName in ARequest.Overrides.ExcludeTargets do
+      begin
+        if not ACatalog.ContainsKey(LFilterName.Trim) then
+          raise EConfigError.Create(
+            Format('Unknown target "%s" specified in --exclude-target',
+              [LFilterName.Trim]),
+            '', 'CLI', 'exclude-target');
+      end;
+    end;
+
     if ARequest.Overrides.TargetFilter.Count > 0 then
     begin
       for LFilterName in ARequest.Overrides.TargetFilter do
       begin
         if not ACatalog.TryGetValue(LFilterName.Trim, LTarget) then
-          Continue;
+          raise EConfigError.Create(
+            Format('Unknown target "%s" specified in --target (use [Target] Name values, not directory/file paths)',
+              [LFilterName.Trim]),
+            '', 'CLI', 'target');
         if not IsTargetExcluded(LTarget.Name, ARequest.Overrides.ExcludeTargets) and
           not Result.ContainsKey(LTarget.Name) then
           Result.Add(LTarget.Name, LTarget);
@@ -351,6 +366,11 @@ begin
     for LName in LInitialNames do
       ExpandGroupSelection(LName, ACatalog, Result,
         ARequest.Overrides.ExcludeTargets);
+
+    if (ACatalog.Count > 0) and (Result.Count = 0) then
+      raise EConfigError.Create(
+        'No targets remain to process after applying target filters/exclusions',
+        '', 'CLI', 'target');
   except
     Result.Free;
     raise;
@@ -538,6 +558,11 @@ begin
             FRegistry.ResolveForTarget(LTarget);
             LTemplatePath := TPathHelper.ResolvePath(LMaster.WorkspaceRoot,
               LTarget.TemplatePath);
+            if LTarget.TemplatePath.Trim.IsEmpty or (not TFile.Exists(LTemplatePath)) then
+              raise EConfigError.Create(
+                Format('Template file not found for target "%s": %s',
+                  [LTarget.Name, LTemplatePath]),
+                LTemplatePath, 'Target', 'Template');
             TSanitizer.ValidateFileSize(LTemplatePath, LMaster.MaxFileSizeBytes);
 
             LResolvedFiles := LScanner.ResolveFiles(LTarget, ARequest.Overrides);

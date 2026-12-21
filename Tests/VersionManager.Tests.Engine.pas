@@ -44,6 +44,9 @@ type
 
     [Test]
     procedure Engine_Generate_ExpandsGroupMembersAndPairedDpkAndValidatesMissingMember;
+
+    [Test]
+    procedure Engine_StrictValidation_RejectsUnknownTargetFilterAndMissingTemplate;
   end;
 
 implementation
@@ -485,6 +488,82 @@ begin
     try
       Assert.IsFalse(LResult.Success);
       Assert.AreEqual(Integer(ExitCodeConfigError), LResult.ExitCode);
+    finally
+      LResult.Free;
+    end;
+  finally
+    LRequest.Free;
+    LEngine.Free;
+    LRegistry.Free;
+  end;
+end;
+
+procedure TVersionManagerEngineTests.Engine_StrictValidation_RejectsUnknownTargetFilterAndMissingTemplate;
+var
+  LRegistry: TTransformerRegistry;
+  LEngine: TVersionManagerEngine;
+  LRequest: TEngineRequest;
+  LResult: TEngineResult;
+begin
+  CreateStandardWorkspace;
+
+  LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
+  LEngine := TVersionManagerFactory.CreateEngine(nil, LRegistry);
+  LRequest := TEngineRequest.Create;
+  try
+    LRequest.WorkspaceDir := FTempDir;
+    LRequest.ConfigPath := 'versionmanager.ini';
+
+    // 1. Directory path or unknown name passed to --target must fail fast.
+    LRequest.Action := caGenerate;
+    LRequest.Overrides.TargetFilter.Add('config/targets');
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeConfigError), LResult.ExitCode);
+      Assert.IsTrue(LResult.Errors.Text.Contains('Unknown target'));
+    finally
+      LResult.Free;
+    end;
+
+    // 2. Unknown name passed to --exclude-target must fail fast.
+    LRequest.Overrides.TargetFilter.Clear;
+    LRequest.Overrides.ExcludeTargets.Add('NoSuchTarget');
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeConfigError), LResult.ExitCode);
+      Assert.IsTrue(LResult.Errors.Text.Contains('Unknown target'));
+    finally
+      LResult.Free;
+    end;
+
+    // 3. Missing template file fails validate (ExitCodeConfigError) and generate (ExitCodeTransformError).
+    LRequest.Overrides.ExcludeTargets.Clear;
+    WriteFixture('targets/missing_tpl.ini',
+      '[Target]' + sLineBreak +
+      'Name=MissingTpl' + sLineBreak +
+      'Kind=dproj' + sLineBreak +
+      'Template=templates/does_not_exist.dproj' + sLineBreak +
+      'Output=Out/Delphi/MissingTpl.dproj' + sLineBreak);
+    LRequest.Overrides.TargetFilter.Add('MissingTpl');
+
+    LRequest.Action := caValidate;
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeConfigError), LResult.ExitCode);
+      Assert.IsTrue(LResult.Errors.Text.Contains('Template file not found'));
+    finally
+      LResult.Free;
+    end;
+
+    LRequest.Action := caGenerate;
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeTransformError), LResult.ExitCode);
+      Assert.IsTrue(LResult.Errors.Text.Contains('Template file not found'));
     finally
       LResult.Free;
     end;
