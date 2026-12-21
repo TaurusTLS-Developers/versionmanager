@@ -23,6 +23,8 @@ type
       ARequired: Boolean = False): string;
     procedure ReadSemicolonList(AIni: TCustomIniFile;
       const AFilePath, ASection, AKey: string; AOutList: TStrings);
+    procedure ParseGroupMembers(AIni: TCustomIniFile;
+      const AFilePath: string; AOutMembers: TGroupMemberList);
     function ContainsIgnoreCase(AList: TStrings; const AValue: string): Boolean;
   public
     /// <summary>Creates a repository enforcing AMaxFileSizeBytes when reading INI files.</summary>
@@ -80,6 +82,74 @@ var
 begin
   LRaw := AIni.ReadString(ASection, AKey, '');
   TSanitizer.ParseSemicolonList(LRaw, AOutList, AFilePath, ASection, AKey);
+end;
+
+procedure TConfigRepository.ParseGroupMembers(AIni: TCustomIniFile;
+  const AFilePath: string; AOutMembers: TGroupMemberList);
+var
+  LRawItems: TStringList;
+  LItem: string;
+  LOpenPos: Integer;
+  LClosePos: Integer;
+  LMemberName: string;
+  LDepsRaw: string;
+  LDepParts: TArray<string>;
+  LDep: string;
+  LDepName: string;
+  LEntry: TGroupMemberEntry;
+begin
+  LRawItems := TStringList.Create;
+  try
+    ReadSemicolonList(AIni, AFilePath, 'Group', 'Members', LRawItems);
+    for LItem in LRawItems do
+    begin
+      LOpenPos := Pos('(', LItem);
+      LClosePos := Pos(')', LItem);
+      if (LOpenPos = 0) and (LClosePos = 0) then
+      begin
+        AOutMembers.Add(TGroupMemberEntry.Create(LItem));
+        Continue;
+      end;
+
+      // Dependency syntax requires a single trailing parenthesized list: Member(Dep1,Dep2).
+      if (LOpenPos <= 1) or (LClosePos <> Length(LItem)) or
+        (LClosePos <= LOpenPos + 1) then
+        raise EConfigError.Create(
+          Format('Invalid [Group] Members entry "%s" (expected Name or Name(Dep1,Dep2))',
+            [LItem]),
+          AFilePath, 'Group', 'Members');
+
+      LMemberName := Copy(LItem, 1, LOpenPos - 1).Trim;
+      LDepsRaw := Copy(LItem, LOpenPos + 1, LClosePos - LOpenPos - 1);
+      if LMemberName.IsEmpty then
+        raise EConfigError.Create(
+          Format('Empty target name in [Group] Members entry "%s"', [LItem]),
+          AFilePath, 'Group', 'Members');
+
+      LEntry := TGroupMemberEntry.Create(LMemberName);
+      try
+        LDepParts := LDepsRaw.Split([','], TStringSplitOptions.None);
+        for LDep in LDepParts do
+        begin
+          LDepName := LDep.Trim;
+          if LDepName.IsEmpty then
+            raise EConfigError.Create(
+              Format('Empty dependency in [Group] Members entry "%s"', [LItem]),
+              AFilePath, 'Group', 'Members');
+          if not ContainsIgnoreCase(LEntry.DependsOn, LDepName) then
+            LEntry.DependsOn.Add(LDepName);
+        end;
+        AOutMembers.Add(LEntry);
+        // Ownership transferred to AOutMembers.
+        LEntry := nil;
+      except
+        LEntry.Free;
+        raise;
+      end;
+    end;
+  finally
+    LRawItems.Free;
+  end;
 end;
 
 function TConfigRepository.ContainsIgnoreCase(AList: TStrings;
@@ -323,6 +393,7 @@ begin
         Result.LazarusResourceExcludes);
 
       ReadSemicolonList(LIni, LNormalizedPath, 'Dependencies', 'Items', Result.Dependencies);
+      ParseGroupMembers(LIni, LNormalizedPath, Result.GroupMembers);
 
       LSections := TStringList.Create;
       LIni.ReadSections(LSections);

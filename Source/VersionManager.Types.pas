@@ -170,6 +170,23 @@ type
   /// <summary>Owned list of compiler condition configurations.</summary>
   TCompilerConditionList = TObjectList<TCompilerConditionConfig>;
 
+  /// <summary>Member target entry inside a project-group ([Group] Members) target configuration.</summary>
+  TGroupMemberEntry = class
+  private
+    FTargetName: string;
+    FDependsOn: TStringList;
+  public
+    /// <summary>Creates a group member entry referencing ATargetName.</summary>
+    constructor Create(const ATargetName: string = '');
+    /// <summary>Releases the dependency name list.</summary>
+    destructor Destroy; override;
+    property TargetName: string read FTargetName write FTargetName;
+    property DependsOn: TStringList read FDependsOn;
+  end;
+
+  /// <summary>Owned list of project-group member entries.</summary>
+  TGroupMemberList = TObjectList<TGroupMemberEntry>;
+
   /// <summary>Per-target generation configuration loaded from targets/*.ini.</summary>
   TTargetConfig = class
   private
@@ -189,6 +206,7 @@ type
     FLazarusResourceIncludes: TStringList;
     FLazarusResourceExcludes: TStringList;
     FDependencies: TStringList;
+    FGroupMembers: TGroupMemberList;
     FCompilerConditions: TCompilerConditionList;
   public
     constructor Create;
@@ -211,6 +229,7 @@ type
     property LazarusResourceIncludes: TStringList read FLazarusResourceIncludes;
     property LazarusResourceExcludes: TStringList read FLazarusResourceExcludes;
     property Dependencies: TStringList read FDependencies;
+    property GroupMembers: TGroupMemberList read FGroupMembers;
     property CompilerConditions: TCompilerConditionList read FCompilerConditions;
   end;
 
@@ -303,15 +322,18 @@ type
     FVersionInfo: TVersionInfo;
     FResolvedFiles: TResolvedTargetFiles;
     FDryRun: Boolean;
+    FTargetCatalog: TTargetConfigMap;
   public
     constructor Create(AMasterConfig: TMasterConfig; ATargetConfig: TTargetConfig;
       const AVersionInfo: TVersionInfo; AResolvedFiles: TResolvedTargetFiles;
-      ADryRun: Boolean);
+      ADryRun: Boolean; ATargetCatalog: TTargetConfigMap = nil);
     property MasterConfig: TMasterConfig read FMasterConfig;
     property TargetConfig: TTargetConfig read FTargetConfig;
     property VersionInfo: TVersionInfo read FVersionInfo;
     property ResolvedFiles: TResolvedTargetFiles read FResolvedFiles;
     property DryRun: Boolean read FDryRun;
+    /// <summary>Optional non-owning catalog of all loaded targets used by groupproj transformers.</summary>
+    property TargetCatalog: TTargetConfigMap read FTargetCatalog;
   end;
 
   /// <summary>Input command object accepted by TVersionManagerEngine.</summary>
@@ -629,6 +651,21 @@ begin
   inherited Destroy;
 end;
 
+{ TGroupMemberEntry }
+
+constructor TGroupMemberEntry.Create(const ATargetName: string);
+begin
+  inherited Create;
+  FTargetName := ATargetName.Trim;
+  FDependsOn := TStringList.Create;
+end;
+
+destructor TGroupMemberEntry.Destroy;
+begin
+  FreeAndNil(FDependsOn);
+  inherited Destroy;
+end;
+
 { TTargetConfig }
 
 constructor TTargetConfig.Create;
@@ -644,12 +681,14 @@ begin
   FLazarusResourceIncludes := TStringList.Create;
   FLazarusResourceExcludes := TStringList.Create;
   FDependencies := TStringList.Create;
+  FGroupMembers := TGroupMemberList.Create(True);
   FCompilerConditions := TCompilerConditionList.Create(True);
 end;
 
 destructor TTargetConfig.Destroy;
 begin
   FreeAndNil(FCompilerConditions);
+  FreeAndNil(FGroupMembers);
   FreeAndNil(FDependencies);
   FreeAndNil(FLazarusResourceExcludes);
   FreeAndNil(FLazarusResourceIncludes);
@@ -726,7 +765,8 @@ end;
 { TTransformContext }
 
 constructor TTransformContext.Create(AMasterConfig: TMasterConfig; ATargetConfig: TTargetConfig;
-  const AVersionInfo: TVersionInfo; AResolvedFiles: TResolvedTargetFiles; ADryRun: Boolean);
+  const AVersionInfo: TVersionInfo; AResolvedFiles: TResolvedTargetFiles; ADryRun: Boolean;
+  ATargetCatalog: TTargetConfigMap);
 begin
   inherited Create;
   FMasterConfig := AMasterConfig;
@@ -734,6 +774,7 @@ begin
   FVersionInfo := AVersionInfo;
   FResolvedFiles := AResolvedFiles;
   FDryRun := ADryRun;
+  FTargetCatalog := ATargetCatalog;
 end;
 
 { TEngineRequest }

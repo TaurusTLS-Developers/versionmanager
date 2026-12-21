@@ -36,6 +36,9 @@ type
 
     [Test]
     procedure ConfigRepo_LoadTargetConfigs_DiscoversNestedAppliesFilterAndRejectsDuplicates;
+
+    [Test]
+    procedure ConfigRepo_LoadTargetConfig_ParsesGroupMembersAndRejectsMalformedSyntax;
   end;
 
 implementation
@@ -343,6 +346,60 @@ begin
       begin
         LDupMap := LRepo.LoadTargetConfigs(LDupDir);
         LDupMap.Free;
+      end,
+      EConfigError);
+  finally
+    LRepo.Free;
+  end;
+end;
+
+procedure TVersionManagerConfigTests.ConfigRepo_LoadTargetConfig_ParsesGroupMembersAndRejectsMalformedSyntax;
+var
+  LRepo: TConfigRepository;
+  LFile: string;
+  LTarget: TTargetConfig;
+begin
+  LRepo := TConfigRepository.Create;
+  try
+    LFile := TPath.Combine(FTempDir, 'group.ini');
+    TFile.WriteAllText(LFile,
+      '[Target]' + sLineBreak +
+      'Name=MyGroup' + sLineBreak +
+      'Kind=groupproj' + sLineBreak +
+      'Output=Out/MyGroup.groupproj' + sLineBreak +
+      '[Group]' + sLineBreak +
+      'Members=PkgRT;PkgDT(PkgRT,PkgHelper,pkgrt)' + sLineBreak,
+      TEncoding.UTF8);
+
+    LTarget := LRepo.LoadTargetConfig(LFile);
+    try
+      Assert.AreEqual(2, LTarget.GroupMembers.Count);
+      Assert.AreEqual('PkgRT', LTarget.GroupMembers[0].TargetName);
+      Assert.AreEqual(0, LTarget.GroupMembers[0].DependsOn.Count);
+      Assert.AreEqual('PkgDT', LTarget.GroupMembers[1].TargetName);
+      Assert.AreEqual(2, LTarget.GroupMembers[1].DependsOn.Count);
+      Assert.AreEqual('PkgRT', LTarget.GroupMembers[1].DependsOn[0]);
+      Assert.AreEqual('PkgHelper', LTarget.GroupMembers[1].DependsOn[1]);
+    finally
+      LTarget.Free;
+    end;
+
+    // Malformed syntax: missing closing ')'
+    TFile.WriteAllText(LFile,
+      '[Target]' + sLineBreak +
+      'Name=BadGroup' + sLineBreak +
+      'Kind=groupproj' + sLineBreak +
+      'Output=Out/BadGroup.groupproj' + sLineBreak +
+      '[Group]' + sLineBreak +
+      'Members=PkgDT(PkgRT' + sLineBreak,
+      TEncoding.UTF8);
+    Assert.WillRaise(
+      procedure
+      var
+        LBad: TTargetConfig;
+      begin
+        LBad := LRepo.LoadTargetConfig(LFile);
+        LBad.Free;
       end,
       EConfigError);
   finally
