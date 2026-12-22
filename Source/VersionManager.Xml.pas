@@ -177,25 +177,25 @@ function TXmlDocumentIO.FormatXml(const ADoc: IXMLDocument): string;
 var
   LFirstNode: IXMLNode;
   LRawXml: DOMString;
+  LVersion: string;
+  LStandAlone: string;
+  LProlog: string;
 begin
-  if ADoc = nil then
+  if not Assigned(ADoc) then
     raise EXmlTransformError.Create('Cannot serialize a nil XML document');
 
-  // Control the XML declaration prolog through the DOM API (matching Xml.XMLDoc.FormatXMLData).
-  if FOmitXmlDeclaration then
+  // Capture declaration attributes before removing the DOM declaration node so
+  // FormatXMLData formats only the body and we can emit a newline after "?>".
+  LVersion := ADoc.Version;
+  if LVersion = '' then
+    LVersion := '1.0';
+  LStandAlone := ADoc.StandAlone;
+
+  if ADoc.ChildNodes.Count > 0 then
   begin
-    if ADoc.ChildNodes.Count > 0 then
-    begin
-      LFirstNode := ADoc.Node.ChildNodes[0];
-      if (LFirstNode.NodeName = 'xml') or (LFirstNode.NodeName = '#xmldecl') then
-        ADoc.ChildNodes.Delete(0);
-    end;
-  end
-  else
-  begin
-    if ADoc.Version = '' then
-      ADoc.Version := '1.0';
-    ADoc.Encoding := 'UTF-8';
+    LFirstNode := ADoc.Node.ChildNodes[0];
+    if (LFirstNode.NodeName = 'xml') or (LFirstNode.NodeName = '#xmldecl') then
+      ADoc.ChildNodes.Delete(0);
   end;
 
   ADoc.SaveToXML(LRawXml);
@@ -207,6 +207,16 @@ begin
   // Strip leading UTF-8 BOM if emitted by the DOM serializer.
   if (Length(Result) > 0) and (Result[1] = #$FEFF) then
     Delete(Result, 1, 1);
+
+  // FormatXMLData with OmniXMLDom omits the line break after "?>", so prepend it directly.
+  if not FOmitXmlDeclaration then
+  begin
+    LProlog := '<?xml version="' + LVersion + '" encoding="UTF-8"';
+    if LStandAlone <> '' then
+      LProlog := LProlog + ' standalone="' + LStandAlone + '"';
+    LProlog := LProlog + '?>' + sLineBreak;
+    Result := LProlog + Result;
+  end;
 
   if (Result <> '') and (not Result.EndsWith(sLineBreak)) then
     Result := Result + sLineBreak;

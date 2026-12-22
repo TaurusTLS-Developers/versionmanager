@@ -276,7 +276,8 @@ begin
   FXmlIO.IndentSize := 4;
   FXmlIO.OmitXmlDeclaration := False;
   LWithDecl := FXmlIO.FormatXml(LDoc);
-  Assert.IsTrue(LWithDecl.StartsWith('<?xml '));
+  Assert.IsTrue(LWithDecl.StartsWith(
+    '<?xml version="1.0" encoding="UTF-8"?>' + sLineBreak + '<Project>'));
   Assert.IsTrue(LWithDecl.Contains(sLineBreak + '    <PropertyGroup>'));
   Assert.IsTrue(LWithDecl.Contains(sLineBreak + '        <MainSource>Demo.dpk</MainSource>'));
   Assert.IsTrue(LWithDecl.Contains(sLineBreak + '        <Empty/>'));

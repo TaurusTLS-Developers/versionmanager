@@ -261,6 +261,7 @@ var
   LXmlIO: TXmlDocumentIO;
   LDoc: IXMLDocument;
   LReqItems: TXmlNodeList;
+  LOutXml: string;
 begin
   WriteFixture('templates/DemoRT.lpk',
     '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -310,7 +311,12 @@ begin
     end;
 
     Assert.IsTrue(FixtureExists('Packages/Lazarus/DemoRT.lpk'));
-    LDoc := LXmlIO.LoadFromString(ReadFixture('Packages/Lazarus/DemoRT.lpk'));
+    LOutXml := ReadFixture('Packages/Lazarus/DemoRT.lpk');
+    Assert.IsTrue(LOutXml.StartsWith(
+      '<?xml version="1.0" encoding="UTF-8"?>' + sLineBreak + '<CONFIG>'));
+    Assert.IsTrue(LOutXml.Contains(sLineBreak + '  <Package'));
+    Assert.IsTrue(LOutXml.EndsWith(sLineBreak));
+    LDoc := LXmlIO.LoadFromString(LOutXml);
     LReqItems := TXmlNodeQuery.FindAllByTag(
       TXmlNodeQuery.FindByPath(LDoc.DocumentElement, 'Package/RequiredPkgs'),
       'Item', False);
