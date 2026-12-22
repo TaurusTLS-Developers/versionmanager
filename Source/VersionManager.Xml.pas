@@ -23,6 +23,8 @@ type
   private
     FMaxFileSizeBytes: Int64;
     FPrettyPrint: Boolean;
+    FIndentSize: Integer;
+    FOmitXmlDeclaration: Boolean;
     function CreateOmniDocument: IXMLDocument;
   public
     /// <summary>Selects pure-Pascal OmniXMLDom as the default DOM vendor before first use.</summary>
@@ -35,7 +37,7 @@ type
     /// <summary>Parses XML text using OmniXMLDom, wrapping parse failures in EXmlTransformError.</summary>
     function LoadFromString(const AXml: string;
       const ASourcePath: string = ''): IXMLDocument;
-    /// <summary>Serializes ADoc to UTF-8 XML text respecting PrettyPrint.</summary>
+    /// <summary>Serializes ADoc to UTF-8 XML text respecting PrettyPrint, IndentSize, and OmitXmlDeclaration.</summary>
     function FormatXml(const ADoc: IXMLDocument): string;
     /// <summary>Writes ADoc to AFilePath as UTF-8 without BOM, creating parent directories if needed.</summary>
     procedure SaveToFile(const ADoc: IXMLDocument; const AFilePath: string);
@@ -43,6 +45,10 @@ type
     property MaxFileSizeBytes: Int64 read FMaxFileSizeBytes write FMaxFileSizeBytes;
     /// <summary>Controls auto-indentation when serializing XML documents.</summary>
     property PrettyPrint: Boolean read FPrettyPrint write FPrettyPrint;
+    /// <summary>Spaces per nesting level when PrettyPrint is True.</summary>
+    property IndentSize: Integer read FIndentSize write FIndentSize;
+    /// <summary>When True, omits the leading XML declaration prolog from serialized output.</summary>
+    property OmitXmlDeclaration: Boolean read FOmitXmlDeclaration write FOmitXmlDeclaration;
   end;
 
   /// <summary>Stateless read-only XML DOM query helpers over IXMLNode.</summary>
@@ -99,6 +105,8 @@ begin
   inherited Create;
   FMaxFileSizeBytes := AMaxFileSizeBytes;
   FPrettyPrint := APrettyPrint;
+  FIndentSize := 2;
+  FOmitXmlDeclaration := False;
 end;
 
 function TXmlDocumentIO.CreateOmniDocument: IXMLDocument;
@@ -167,32 +175,41 @@ end;
 
 function TXmlDocumentIO.FormatXml(const ADoc: IXMLDocument): string;
 var
-  LStream: TBytesStream;
-  LBytes: TBytes;
+  LFirstNode: IXMLNode;
+  LRawXml: DOMString;
 begin
   if ADoc = nil then
     raise EXmlTransformError.Create('Cannot serialize a nil XML document');
 
-  if FPrettyPrint then
+  // Control the XML declaration prolog through the DOM API (matching Xml.XMLDoc.FormatXMLData).
+  if FOmitXmlDeclaration then
   begin
-    ADoc.Options := ADoc.Options + [doNodeAutoIndent];
-    ADoc.NodeIndentStr := '  ';
+    if ADoc.ChildNodes.Count > 0 then
+    begin
+      LFirstNode := ADoc.Node.ChildNodes[0];
+      if (LFirstNode.NodeName = 'xml') or (LFirstNode.NodeName = '#xmldecl') then
+        ADoc.ChildNodes.Delete(0);
+    end;
   end
   else
-    ADoc.Options := ADoc.Options - [doNodeAutoIndent];
-
-  ADoc.Encoding := 'UTF-8';
-  LStream := TBytesStream.Create;
-  try
-    ADoc.SaveToStream(LStream);
-    LBytes := Copy(LStream.Bytes, 0, LStream.Size);
-    Result := TEncoding.UTF8.GetString(LBytes);
-    // Strip leading UTF-8 BOM if emitted by the DOM serializer.
-    if (Length(Result) > 0) and (Result[1] = #$FEFF) then
-      Delete(Result, 1, 1);
-  finally
-    LStream.Free;
+  begin
+    if ADoc.Version = '' then
+      ADoc.Version := '1.0';
+    ADoc.Encoding := 'UTF-8';
   end;
+
+  ADoc.SaveToXML(LRawXml);
+  if FPrettyPrint then
+    Result := FormatXMLData(LRawXml, FIndentSize)
+  else
+    Result := LRawXml;
+
+  // Strip leading UTF-8 BOM if emitted by the DOM serializer.
+  if (Length(Result) > 0) and (Result[1] = #$FEFF) then
+    Delete(Result, 1, 1);
+
+  if (Result <> '') and (not Result.EndsWith(sLineBreak)) then
+    Result := Result + sLineBreak;
 end;
 
 procedure TXmlDocumentIO.SaveToFile(const ADoc: IXMLDocument;

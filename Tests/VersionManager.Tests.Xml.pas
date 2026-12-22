@@ -37,6 +37,9 @@ type
 
     [Test]
     procedure XmlNodeEditor_SetAttributeAndRemoveChildElements_MutatesDomCleanly;
+
+    [Test]
+    procedure XmlIO_FormatXml_PrettyPrintsIndentedAndOmitsXmlDeclarationWhenConfigured;
   end;
 
 implementation
@@ -256,6 +259,43 @@ begin
   finally
     LRemaining.Free;
   end;
+end;
+
+procedure TVersionManagerXmlTests.XmlIO_FormatXml_PrettyPrintsIndentedAndOmitsXmlDeclarationWhenConfigured;
+var
+  LDoc: IXMLDocument;
+  LWithDecl: string;
+  LWithoutDecl: string;
+  LRoundTrip: IXMLDocument;
+begin
+  LDoc := FXmlIO.LoadFromString(
+    '<Project><PropertyGroup><MainSource>Demo.dpk</MainSource>' +
+    '<Empty/></PropertyGroup><ItemGroup>' +
+    '<Note Text="a &gt; b&#xA;line2"/></ItemGroup></Project>');
+
+  FXmlIO.IndentSize := 4;
+  FXmlIO.OmitXmlDeclaration := False;
+  LWithDecl := FXmlIO.FormatXml(LDoc);
+  Assert.IsTrue(LWithDecl.StartsWith('<?xml '));
+  Assert.IsTrue(LWithDecl.Contains(sLineBreak + '    <PropertyGroup>'));
+  Assert.IsTrue(LWithDecl.Contains(sLineBreak + '        <MainSource>Demo.dpk</MainSource>'));
+  Assert.IsTrue(LWithDecl.Contains(sLineBreak + '        <Empty/>'));
+  Assert.IsTrue(LWithDecl.EndsWith(sLineBreak));
+
+  FXmlIO.OmitXmlDeclaration := True;
+  LWithoutDecl := FXmlIO.FormatXml(LDoc);
+  Assert.IsFalse(LWithoutDecl.Contains('<?xml'));
+  Assert.IsTrue(LWithoutDecl.StartsWith('<Project>'));
+  Assert.IsTrue(LWithoutDecl.Contains(sLineBreak + '    <PropertyGroup>'));
+  Assert.IsTrue(LWithoutDecl.EndsWith(sLineBreak));
+
+  LRoundTrip := FXmlIO.LoadFromString(LWithoutDecl);
+  Assert.AreEqual('Project', LRoundTrip.DocumentElement.NodeName);
+  Assert.AreEqual('Demo.dpk',
+    TXmlNodeQuery.FindByPath(LRoundTrip.DocumentElement, 'PropertyGroup/MainSource').Text);
+  Assert.AreEqual('a > b'#10'line2',
+    TXmlNodeQuery.GetAttribute(
+      TXmlNodeQuery.FindByPath(LRoundTrip.DocumentElement, 'ItemGroup/Note'), 'Text'));
 end;
 
 initialization

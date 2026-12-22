@@ -394,6 +394,7 @@ begin
     LYamlOut := ReadFixture('pkg.dspec');
     Assert.IsTrue(LYamlOut.Contains('  version: 3.2.65624'));
     Assert.IsTrue(LYamlOut.Contains('# DPM package spec'));
+    Assert.IsTrue(LYamlOut.EndsWith(sLineBreak));
 
     LTarget.TemplatePath := 'templates/pkg_json.dspec';
     LTarget.OutputPath := 'pkg_json.dspec';
@@ -480,6 +481,9 @@ begin
     end;
 
     LOutXml := ReadFixture('Packages/Delphi/Pkg_RTForIndy370.dproj');
+    Assert.IsFalse(LOutXml.Contains('<?xml'));
+    Assert.IsTrue(LOutXml.StartsWith('<Project'));
+    Assert.IsTrue(LOutXml.Contains(sLineBreak + '    <PropertyGroup>'));
     Assert.IsTrue(LOutXml.Contains('<MainSource>Pkg_RTForIndy370.dpk</MainSource>'));
     Assert.IsTrue(LOutXml.Contains('<ProjectName>Pkg_RTForIndy370</ProjectName>'));
     Assert.IsTrue(LOutXml.Contains('<SanitizedProjectName>Pkg_RTForIndy370</SanitizedProjectName>'));
@@ -489,6 +493,7 @@ begin
     Assert.IsTrue(LOutXml.Contains('Include="IndyCore370.dcp"'));
     Assert.IsFalse(LOutXml.Contains('Include="IndyCore.dcp"'));
     Assert.IsTrue(LOutXml.Contains('<DCC_UnitSearchPath>$(INDY);..\..\Source;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>'));
+    Assert.IsTrue(LOutXml.EndsWith(sLineBreak));
   finally
     LTransformer.Free;
     LFiles.Free;
@@ -545,6 +550,7 @@ begin
     Assert.IsTrue(LOutDpk.Contains('  IndyCore370;'));
     Assert.IsFalse(LOutDpk.Contains('  IndyCore;'));
     Assert.IsFalse(LOutDpk.Contains('.dcp'));
+    Assert.IsTrue(LOutDpk.EndsWith(sLineBreak));
   finally
     LTransformer.Free;
     LFiles.Free;
@@ -616,12 +622,16 @@ begin
     end;
 
     LOutXml := ReadFixture('Packages/Delphi/AllForIndy370.groupproj');
+    Assert.IsFalse(LOutXml.Contains('<?xml'));
+    Assert.IsTrue(LOutXml.StartsWith('<Project'));
+    Assert.IsTrue(LOutXml.Contains(sLineBreak + '    <ItemGroup>'));
     Assert.IsFalse(LOutXml.Contains('Old.dproj'));
     Assert.IsTrue(LOutXml.Contains('Include="Pkg_RTForIndy370.dproj"'));
     Assert.IsTrue(LOutXml.Contains('Include="Pkg_DTForIndy370.dproj"'));
     Assert.IsTrue(LOutXml.Contains('<Dependencies>Pkg_RTForIndy370.dproj</Dependencies>'));
     Assert.IsTrue(LOutXml.Contains('Name="Pkg_DTForIndy370" DependsOnTargets="Pkg_RTForIndy370"'));
     Assert.IsTrue(LOutXml.Contains('Targets="Pkg_RTForIndy370;Pkg_DTForIndy370"'));
+    Assert.IsTrue(LOutXml.EndsWith(sLineBreak));
   finally
     LTransformer.Free;
     LFiles.Free;

@@ -345,6 +345,9 @@ begin
   LContent := StringReplace(LContent, '$(YEAR)', LYear,
     [rfReplaceAll, rfIgnoreCase]);
 
+  if (LContent <> '') and (not LContent.EndsWith(sLineBreak)) then
+    LContent := LContent + sLineBreak;
+
   TFileHelper.WriteUtf8NoBom(LNormalizedOut, LContent);
 end;
 

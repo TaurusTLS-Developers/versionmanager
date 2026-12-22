@@ -41,6 +41,10 @@ type
     procedure ApplyCompilerConditions(const ADoc: IXMLDocument;
       AContext: TTransformContext);
   protected
+    /// <summary>Omits the XML declaration prolog to match RAD Studio .dproj formatting.</summary>
+    function OmitXmlDeclaration: Boolean; override;
+    /// <summary>Uses 4-space indentation to match RAD Studio .dproj formatting.</summary>
+    function XmlIndentSize: Integer; override;
     /// <summary>Updates identity, version metadata, dependencies, unit references, and compiler settings on ADoc.</summary>
     procedure TransformDocument(const ADoc: IXMLDocument;
       AContext: TTransformContext); override;
@@ -58,6 +62,10 @@ type
     procedure AddAggregateTarget(const ARoot: IXMLNode; const AName,
       ACallTargets: string; AInsertIndex: Integer);
   protected
+    /// <summary>Omits the XML declaration prolog to match RAD Studio .groupproj formatting.</summary>
+    function OmitXmlDeclaration: Boolean; override;
+    /// <summary>Uses 4-space indentation to match RAD Studio .groupproj formatting.</summary>
+    function XmlIndentSize: Integer; override;
     /// <summary>Rebuilds groupproj member projects and MSBuild targets when [Group] Members is populated.</summary>
     procedure TransformDocument(const ADoc: IXMLDocument;
       AContext: TTransformContext); override;
@@ -111,6 +119,16 @@ implementation
 function TDprojTransformer.GetKind: TTargetKind;
 begin
   Result := tkDproj;
+end;
+
+function TDprojTransformer.OmitXmlDeclaration: Boolean;
+begin
+  Result := True;
+end;
+
+function TDprojTransformer.XmlIndentSize: Integer;
+begin
+  Result := 4;
 end;
 
 function TDprojTransformer.UpdateVerInfoKeys(const AExistingKeys: string;
@@ -613,6 +631,16 @@ begin
   Result := tkGroupProj;
 end;
 
+function TGroupProjTransformer.OmitXmlDeclaration: Boolean;
+begin
+  Result := True;
+end;
+
+function TGroupProjTransformer.XmlIndentSize: Integer;
+begin
+  Result := 4;
+end;
+
 function TGroupProjTransformer.FindProjectsItemGroup(
   const ARoot: IXMLNode): IXMLNode;
 var
@@ -1101,6 +1129,8 @@ begin
   LContent := InjectResourceDirectives(LContent, AContext);
   LContent := UpdateRequires(LContent, AContext);
   LContent := ReplaceOrInsertContains(LContent, BuildContainsBlock(AContext));
+  if (LContent <> '') and (not LContent.EndsWith(sLineBreak)) then
+    LContent := LContent + sLineBreak;
 
   if not AContext.DryRun then
     TFileHelper.WriteUtf8NoBom(LOutputPath, LContent);
@@ -1314,6 +1344,9 @@ begin
     LContent := UpdateJsonSpec(LContent, LVersionStr, AContext.TargetConfig.Name)
   else
     LContent := UpdateYamlSpec(LContent, LVersionStr, AContext.TargetConfig.Name);
+
+  if (LContent <> '') and (not LContent.EndsWith(sLineBreak)) then
+    LContent := LContent + sLineBreak;
 
   if not AContext.DryRun then
     TFileHelper.WriteUtf8NoBom(LOutputPath, LContent);

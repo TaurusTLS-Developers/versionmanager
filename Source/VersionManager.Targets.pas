@@ -39,6 +39,10 @@ type
   protected
     /// <summary>Controls whether saved XML output is auto-indented.</summary>
     function PrettyPrintOutput: Boolean; virtual;
+    /// <summary>Controls whether the leading XML declaration prolog is omitted from serialized output.</summary>
+    function OmitXmlDeclaration: Boolean; virtual;
+    /// <summary>Returns the number of spaces per nesting level when PrettyPrintOutput is True.</summary>
+    function XmlIndentSize: Integer; virtual;
     /// <summary>Mutates the loaded template XML DOM in-place for the target described by AContext.</summary>
     procedure TransformDocument(const ADoc: IXMLDocument;
       AContext: TTransformContext); virtual; abstract;
@@ -189,6 +193,16 @@ begin
   Result := True;
 end;
 
+function TXmlTargetTransformerBase.OmitXmlDeclaration: Boolean;
+begin
+  Result := False;
+end;
+
+function TXmlTargetTransformerBase.XmlIndentSize: Integer;
+begin
+  Result := 2;
+end;
+
 procedure TXmlTargetTransformerBase.Transform(AContext: TTransformContext);
 var
   LTemplatePath: string;
@@ -203,6 +217,8 @@ begin
   LXmlIO := TXmlDocumentIO.Create(AContext.MasterConfig.MaxFileSizeBytes,
     PrettyPrintOutput);
   try
+    LXmlIO.OmitXmlDeclaration := OmitXmlDeclaration;
+    LXmlIO.IndentSize := XmlIndentSize;
     LDoc := LXmlIO.LoadFromFile(LTemplatePath);
     TransformDocument(LDoc, AContext);
     if not AContext.DryRun then
