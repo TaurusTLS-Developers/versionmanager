@@ -37,6 +37,9 @@ type
     procedure VersionInfo_Formatting_WithAndWithoutProduct;
 
     [Test]
+    procedure VersionInfo_SemVerPatch_PacksReleaseAndBuildWithShiftOr;
+
+    [Test]
     procedure VersionInfo_SetVersion_UpdatesAndBumpsBuild;
 
     [Test]
@@ -700,6 +703,30 @@ begin
   finally
     LBase.Free;
   end;
+end;
+
+procedure TVersionManagerTypesTests.VersionInfo_SemVerPatch_PacksReleaseAndBuildWithShiftOr;
+var
+  LVersion: TVersionInfo;
+  LBumped: TVersionInfo;
+begin
+  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, 62);
+  Assert.AreEqual(Cardinal(62), LVersion.SemVerPatch);
+  Assert.AreEqual('1.1.62', LVersion.AsSemVerString);
+
+  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 1, 62);
+  Assert.AreEqual(Cardinal(65598), LVersion.SemVerPatch);
+  Assert.AreEqual('1.1.65598', LVersion.AsSemVerString);
+
+  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, High(Word));
+  Assert.AreEqual(Cardinal(65535), LVersion.SemVerPatch);
+  LBumped := LVersion.BumpVersion(bkBuild);
+  Assert.AreEqual(Cardinal(65536), LBumped.SemVerPatch);
+  Assert.AreEqual('1.1.65536', LBumped.AsSemVerString);
+
+  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 2, 3, High(Word), High(Word));
+  Assert.AreEqual(High(Cardinal), LVersion.SemVerPatch);
+  Assert.AreEqual('2.3.4294967295', LVersion.AsSemVerString);
 end;
 
 initialization

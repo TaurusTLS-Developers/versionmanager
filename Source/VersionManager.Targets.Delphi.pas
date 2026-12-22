@@ -1308,7 +1308,7 @@ begin
 
   LContent := ReadValidatedTemplate(LTemplatePath,
     AContext.MasterConfig.MaxFileSizeBytes);
-  LVersionStr := AContext.VersionInfo.AsDotString;
+  LVersionStr := AContext.VersionInfo.AsSemVerString;
 
   if LContent.TrimLeft.StartsWith('{') then
     LContent := UpdateJsonSpec(LContent, LVersionStr, AContext.TargetConfig.Name)

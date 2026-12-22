@@ -392,7 +392,7 @@ begin
     end;
 
     LYamlOut := ReadFixture('pkg.dspec');
-    Assert.IsTrue(LYamlOut.Contains('  version: 3.2.1.88'));
+    Assert.IsTrue(LYamlOut.Contains('  version: 3.2.65624'));
     Assert.IsTrue(LYamlOut.Contains('# DPM package spec'));
 
     LTarget.TemplatePath := 'templates/pkg_json.dspec';
@@ -407,7 +407,7 @@ begin
     LJsonObj := TJSONObject.ParseJSONValue(ReadFixture('pkg_json.dspec')) as TJSONObject;
     try
       Assert.IsNotNull(LJsonObj);
-      Assert.AreEqual('3.2.1.88', LJsonObj.GetValue<string>('version'));
+      Assert.AreEqual('3.2.65624', LJsonObj.GetValue<string>('version'));
     finally
       LJsonObj.Free;
     end;

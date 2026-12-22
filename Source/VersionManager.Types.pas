@@ -147,6 +147,10 @@ type
     function BumpVersion(ABumpKind: TBumpKind = bkBuild; ALastChangeUtc: TDateTime = 0): TVersionInfo;
     /// <summary>Returns the dotted numeric version string (Major.Minor.Release.Build).</summary>
     function AsDotString: string;
+    /// <summary>Packs Release and Build into a monotonic 32-bit SemVer patch component ((Release shl 16) or Build).</summary>
+    function SemVerPatch: Cardinal;
+    /// <summary>Returns the 3-part SemVer version string (Major.Minor.SemVerPatch) used by .dspec packages.</summary>
+    function AsSemVerString: string;
     /// <summary>Returns the product-prefixed version line (Product: Major.Minor.Release.Build).</summary>
     function AsProductLine: string;
     /// <summary>Formats a UTC TDateTime as ISO-8601 (YYYY-MM-DDTHH:NN:SSZ) independent of locale settings.</summary>
@@ -629,6 +633,18 @@ end;
 function TVersionInfo.AsDotString: string;
 begin
   Result := Format('%d.%d.%d.%d', [Major, Minor, Release, Build]);
+end;
+
+function TVersionInfo.SemVerPatch: Cardinal;
+begin
+  // Combine 16-bit Release (high word) and Build (low word) into a monotonic 32-bit patch value.
+  Result := (Cardinal(Release) shl 16) or Cardinal(Build);
+end;
+
+function TVersionInfo.AsSemVerString: string;
+begin
+  // Format with %u so SemVerPatch values >= 2^31 (Release >= 32768) do not display as negative numbers.
+  Result := Format('%u.%u.%u', [Major, Minor, SemVerPatch]);
 end;
 
 function TVersionInfo.AsProductLine: string;
