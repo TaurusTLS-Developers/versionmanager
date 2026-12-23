@@ -1,0 +1,48 @@
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{DE886ABC-5CD5-4943-83AF-9FED23B97982}</ProjectGuid>
+    </PropertyGroup>
+    <ItemGroup>
+        <Projects Include="Source\versionmanager.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="Tests\VersionManagerTests.dproj">
+            <Dependencies/>
+        </Projects>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Default.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Default.Personality/>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Target Name="versionmanager">
+        <MSBuild Projects="Source\versionmanager.dproj"/>
+    </Target>
+    <Target Name="versionmanager:Clean">
+        <MSBuild Projects="Source\versionmanager.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="versionmanager:Make">
+        <MSBuild Projects="Source\versionmanager.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="VersionManagerTests">
+        <MSBuild Projects="Tests\VersionManagerTests.dproj"/>
+    </Target>
+    <Target Name="VersionManagerTests:Clean">
+        <MSBuild Projects="Tests\VersionManagerTests.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="VersionManagerTests:Make">
+        <MSBuild Projects="Tests\VersionManagerTests.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="Build">
+        <CallTarget Targets="versionmanager;VersionManagerTests"/>
+    </Target>
+    <Target Name="Clean">
+        <CallTarget Targets="versionmanager:Clean;VersionManagerTests:Clean"/>
+    </Target>
+    <Target Name="Make">
+        <CallTarget Targets="versionmanager:Make;VersionManagerTests:Make"/>
+    </Target>
+    <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
+</Project>
