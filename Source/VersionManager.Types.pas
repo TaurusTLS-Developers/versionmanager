@@ -252,6 +252,7 @@ type
     FVersionCompatFile: string;
     FVersionIncludeFile: string;
     FVersionIncludeTemplate: string;
+    FCopyright: string;
     FTemplatesDir: string;
     FTargetsConfigDir: string;
     FMaxFileSizeBytes: Int64;
@@ -265,6 +266,8 @@ type
     function ResolveConfigDir(const ARelOrAbsPath: string): string;
     /// <summary>Resolves a config or template file relative to WorkspaceRoot, falling back to ConfigRoot and its parent directory.</summary>
     function ResolveConfigFile(const ARelOrAbsPath: string): string;
+    /// <summary>Expands $(YEAR) and $(PRODUCT) placeholders in Copyright using AVersion, returning empty when unset.</summary>
+    function ResolveCopyright(const AVersion: TVersionInfo): string;
     property WorkspaceRoot: string read FWorkspaceRoot write FWorkspaceRoot;
     /// <summary>Directory containing the loaded master INI file, used as fallback root for external configs and templates.</summary>
     property ConfigRoot: string read FConfigRoot write FConfigRoot;
@@ -272,6 +275,8 @@ type
     property VersionCompatFile: string read FVersionCompatFile write FVersionCompatFile;
     property VersionIncludeFile: string read FVersionIncludeFile write FVersionIncludeFile;
     property VersionIncludeTemplate: string read FVersionIncludeTemplate write FVersionIncludeTemplate;
+    /// <summary>Optional copyright template supporting $(YEAR) and $(PRODUCT) placeholders.</summary>
+    property Copyright: string read FCopyright write FCopyright;
     property TemplatesDir: string read FTemplatesDir write FTemplatesDir;
     property TargetsConfigDir: string read FTargetsConfigDir write FTargetsConfigDir;
     property MaxFileSizeBytes: Int64 read FMaxFileSizeBytes write FMaxFileSizeBytes;
@@ -808,6 +813,19 @@ end;
 function TMasterConfig.ResolveConfigFile(const ARelOrAbsPath: string): string;
 begin
   Result := ResolveConfigAsset(ARelOrAbsPath, False);
+end;
+
+function TMasterConfig.ResolveCopyright(const AVersion: TVersionInfo): string;
+var
+  LYear: string;
+begin
+  Result := FCopyright.Trim;
+  if Result.IsEmpty then
+    Exit('');
+
+  LYear := IntToStr(YearOf(AVersion.LastChangeUtc));
+  Result := StringReplace(Result, '$(YEAR)', LYear, [rfReplaceAll, rfIgnoreCase]);
+  Result := StringReplace(Result, '$(PRODUCT)', AVersion.Product, [rfReplaceAll, rfIgnoreCase]);
 end;
 
 { TResolvedTargetFiles }

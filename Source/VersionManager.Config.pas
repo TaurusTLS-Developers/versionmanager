@@ -309,6 +309,12 @@ begin
       Result.VersionIncludeTemplate := TPathHelper.NormalizeHostPath(
         ReadSanitizedString(LIni, LNormalizedPath, 'Repository', 'VersionIncludeTemplate', ''),
         LNormalizedPath, 'Repository', 'VersionIncludeTemplate');
+      Result.Copyright := ReadSanitizedString(LIni, LNormalizedPath, 'Repository', 'Copyright', '');
+      // Reject ';' because Delphi VerInfo_Keys uses semicolons as key=value delimiters.
+      if Pos(';', Result.Copyright) > 0 then
+        raise EConfigError.Create(
+          'Copyright cannot contain ";" because Delphi VerInfo_Keys uses ";" as a delimiter',
+          LNormalizedPath, 'Repository', 'Copyright');
       Result.TemplatesDir := TPathHelper.NormalizeHostPath(
         ReadSanitizedString(LIni, LNormalizedPath, 'Repository', 'TemplatesDir', 'templates'),
         LNormalizedPath, 'Repository', 'TemplatesDir');

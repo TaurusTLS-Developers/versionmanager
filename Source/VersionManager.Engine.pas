@@ -465,7 +465,8 @@ begin
     LIncludeWriter := TVersionIncludeWriter.Create(LTemplatePath,
       AMaster.MaxFileSizeBytes);
     try
-      LIncludeWriter.Write(LIncludePath, AVersion);
+      LIncludeWriter.Write(LIncludePath, AVersion,
+        AMaster.ResolveCopyright(AVersion));
       AResult.UpdatedFiles.Add(LIncludePath);
       LogInfo('Updated version include file: %s', [LIncludePath]);
     finally

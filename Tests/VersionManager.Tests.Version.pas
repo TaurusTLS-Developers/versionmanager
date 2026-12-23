@@ -40,6 +40,9 @@ type
 
     [Test]
     procedure VersionIncludeWriter_Write_ReplacesAllPlaceholdersAndRejectsBinaryTemplate;
+
+    [Test]
+    procedure VersionIncludeWriter_Write_ExpandsCopyrightAndEscapesSingleQuotes;
   end;
 
 implementation
@@ -366,6 +369,36 @@ begin
       EVersionFormatError);
   finally
     LBinWriter.Free;
+    LWriter.Free;
+  end;
+end;
+
+procedure TVersionManagerVersionTests.VersionIncludeWriter_Write_ExpandsCopyrightAndEscapesSingleQuotes;
+var
+  LTplPath: string;
+  LOutPath: string;
+  LWriter: TVersionIncludeWriter;
+  LVersion: TVersionInfo;
+  LActual: string;
+begin
+  LTplPath := TPath.Combine(FTempDir, 'Copyright_Vers.inc.template');
+  LOutPath := TPath.Combine(TPath.Combine(FTempDir, 'out'), 'Copyright_Vers.inc');
+  TFile.WriteAllText(LTplPath,
+    'RSCopyright = ''$(COPYRIGHT)'';' + sLineBreak,
+    TEncoding.UTF8);
+
+  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 2, 3, 45,
+    EncodeDateTime(2026, 12, 18, 9, 30, 15, 0));
+
+  LWriter := TVersionIncludeWriter.Create(LTplPath);
+  try
+    LWriter.Write(LOutPath, LVersion,
+      'Copyright (c) $(YEAR) O''Reilly & $(PRODUCT) Developers.');
+    LActual := TFile.ReadAllText(LOutPath, TEncoding.UTF8);
+    Assert.AreEqual(
+      'RSCopyright = ''Copyright (c) 2026 O''''Reilly & TaurusTLS Developers.'';' + sLineBreak,
+      LActual);
+  finally
     LWriter.Free;
   end;
 end;

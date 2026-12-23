@@ -54,6 +54,12 @@ type
 
     [Test]
     procedure DpkTransformer_LibSuffix_OmitsAutoAndExplicitVersion;
+
+    [Test]
+    procedure DprojTransformer_Copyright_UpdatesLegalCopyrightAndPreservesWhenUnset;
+
+    [Test]
+    procedure DspecTransformer_Copyright_UpdatesOrInsertsYamlAndJsonAndQuotesSpecialValues;
   end;
 
 implementation
@@ -787,6 +793,175 @@ begin
     end;
     LOutDpk := ReadFixture('Packages/Pkg.dpk');
     Assert.IsTrue(LOutDpk.Contains('{$LIBSUFFIX ''230''}'));
+  finally
+    LTransformer.Free;
+    LFiles.Free;
+    LTarget.Free;
+    LMaster.Free;
+  end;
+end;
+
+procedure TVersionManagerDelphiTargetsTests.DprojTransformer_Copyright_UpdatesLegalCopyrightAndPreservesWhenUnset;
+var
+  LMaster: TMasterConfig;
+  LTarget: TTargetConfig;
+  LFiles: TResolvedTargetFiles;
+  LVersion: TVersionInfo;
+  LContext: TTransformContext;
+  LTransformer: TDprojTransformer;
+  LOutXml: string;
+begin
+  WriteFixture('templates/PkgCopyright.dproj',
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+    '  <PropertyGroup Condition="''$(Base)''!=''''">' +
+    '    <VerInfo_Keys>CompanyName=Acme;FileVersion=1.0.0.0;LegalCopyright=Template Copyright;ProductVersion=1.0.0.0</VerInfo_Keys>' +
+    '  </PropertyGroup>' +
+    '</Project>');
+
+  LMaster := TMasterConfig.Create;
+  LTarget := TTargetConfig.Create;
+  LFiles := TResolvedTargetFiles.Create;
+  LTransformer := TDprojTransformer.Create;
+  try
+    LMaster.WorkspaceRoot := FTempDir;
+    LTarget.Name := 'PkgCopyright';
+    LTarget.Kind := tkDproj;
+    LTarget.Toolchain := tcDelphi;
+    LTarget.TemplatePath := 'templates/PkgCopyright.dproj';
+    LTarget.OutputPath := 'Packages/PkgCopyright.dproj';
+    LVersion := TVersionInfo.CreateUTC('TaurusTLS', 2, 1, 0, 7,
+      EncodeDate(2026, 3, 15));
+
+    // Unset Copyright preserves the template LegalCopyright value.
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LOutXml := ReadFixture('Packages/PkgCopyright.dproj');
+    Assert.IsTrue(LOutXml.Contains('LegalCopyright=Template Copyright'));
+
+    // Configured Copyright expands placeholders and updates LegalCopyright.
+    LMaster.Copyright := 'Copyright (c) $(YEAR) $(PRODUCT) Developers. All Rights Reserved.';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LOutXml := ReadFixture('Packages/PkgCopyright.dproj');
+    Assert.IsTrue(LOutXml.Contains(
+      'LegalCopyright=Copyright (c) 2026 TaurusTLS Developers. All Rights Reserved.'));
+    Assert.IsFalse(LOutXml.Contains('LegalCopyright=Template Copyright'));
+  finally
+    LTransformer.Free;
+    LFiles.Free;
+    LTarget.Free;
+    LMaster.Free;
+  end;
+end;
+
+procedure TVersionManagerDelphiTargetsTests.DspecTransformer_Copyright_UpdatesOrInsertsYamlAndJsonAndQuotesSpecialValues;
+var
+  LMaster: TMasterConfig;
+  LTarget: TTargetConfig;
+  LFiles: TResolvedTargetFiles;
+  LVersion: TVersionInfo;
+  LContext: TTransformContext;
+  LTransformer: TDspecTransformer;
+  LYamlOut: string;
+  LJsonObj: TJSONObject;
+  LMetaObj: TJSONObject;
+begin
+  WriteFixture('templates/with_copyright.dspec',
+    'metadata:' + sLineBreak +
+    '  id: Demo.Pkg' + sLineBreak +
+    '  version: 1.0.0' + sLineBreak +
+    '  copyright: Old Copyright' + sLineBreak);
+  WriteFixture('templates/without_copyright.dspec',
+    'metadata:' + sLineBreak +
+    '  id: Demo.Pkg' + sLineBreak +
+    '  version: 1.0.0' + sLineBreak);
+  WriteFixture('templates/meta_json.dspec',
+    '{"version":"1.0.0","metadata":{"id":"Demo.Pkg"}}');
+  WriteFixture('templates/top_json.dspec',
+    '{"version":"1.0.0","copyright":"Old"}');
+
+  LMaster := TMasterConfig.Create;
+  LTarget := TTargetConfig.Create;
+  LFiles := TResolvedTargetFiles.Create;
+  LTransformer := TDspecTransformer.Create;
+  try
+    LMaster.WorkspaceRoot := FTempDir;
+    LMaster.Copyright := 'Copyright (c) $(YEAR) $(PRODUCT) Developers. All Rights Reserved.';
+    LTarget.Name := 'DemoPkg';
+    LTarget.Kind := tkDspec;
+    LTarget.Toolchain := tcDelphi;
+    LTarget.OutputPath := 'pkg.dspec';
+    LVersion := TVersionInfo.CreateUTC('TaurusTLS', 3, 2, 1, 88,
+      EncodeDate(2026, 6, 1));
+
+    // Update existing YAML metadata.copyright.
+    LTarget.TemplatePath := 'templates/with_copyright.dspec';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LYamlOut := ReadFixture('pkg.dspec');
+    Assert.IsTrue(LYamlOut.Contains(
+      '  copyright: Copyright (c) 2026 TaurusTLS Developers. All Rights Reserved.'));
+    Assert.IsFalse(LYamlOut.Contains('Old Copyright'));
+
+    // Insert YAML metadata.copyright when missing, quoting YAML-special values.
+    LMaster.Copyright := 'Copyright: O''Reilly #1';
+    LTarget.TemplatePath := 'templates/without_copyright.dspec';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LYamlOut := ReadFixture('pkg.dspec');
+    Assert.IsTrue(LYamlOut.Contains('  version: 3.2.65624' + sLineBreak +
+      '  copyright: ''Copyright: O''''Reilly #1'''));
+
+    // JSON with metadata object inserts metadata.copyright.
+    LMaster.Copyright := 'Copyright (c) $(YEAR) $(PRODUCT)';
+    LTarget.TemplatePath := 'templates/meta_json.dspec';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LJsonObj := TJSONObject.ParseJSONValue(ReadFixture('pkg.dspec')) as TJSONObject;
+    try
+      Assert.IsNotNull(LJsonObj);
+      LMetaObj := LJsonObj.GetValue('metadata') as TJSONObject;
+      Assert.IsNotNull(LMetaObj);
+      Assert.AreEqual('Copyright (c) 2026 TaurusTLS', LMetaObj.GetValue<string>('copyright'));
+    finally
+      LJsonObj.Free;
+    end;
+
+    // JSON without metadata object updates top-level copyright.
+    LTarget.TemplatePath := 'templates/top_json.dspec';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LJsonObj := TJSONObject.ParseJSONValue(ReadFixture('pkg.dspec')) as TJSONObject;
+    try
+      Assert.IsNotNull(LJsonObj);
+      Assert.AreEqual('Copyright (c) 2026 TaurusTLS', LJsonObj.GetValue<string>('copyright'));
+    finally
+      LJsonObj.Free;
+    end;
   finally
     LTransformer.Free;
     LFiles.Free;

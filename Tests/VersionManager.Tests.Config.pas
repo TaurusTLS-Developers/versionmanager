@@ -45,6 +45,9 @@ type
 
     [Test]
     procedure ConfigRepo_LoadMasterConfig_RejectsPartialVersionIncludeConfig;
+
+    [Test]
+    procedure ConfigRepo_LoadMasterConfig_LoadsResolvesAndValidatesCopyright;
   end;
 
 implementation
@@ -504,6 +507,69 @@ begin
       begin
         LMaster := LRepo.LoadMasterConfig(LFile);
         LMaster.Free;
+      end,
+      EConfigError);
+  finally
+    LRepo.Free;
+  end;
+end;
+
+procedure TVersionManagerConfigTests.ConfigRepo_LoadMasterConfig_LoadsResolvesAndValidatesCopyright;
+var
+  LFile: string;
+  LRepo: TConfigRepository;
+  LMaster: TMasterConfig;
+  LVersion: TVersionInfo;
+begin
+  LRepo := TConfigRepository.Create;
+  try
+    LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 2, 0, 5,
+      EncodeDate(2026, 5, 1));
+
+    LFile := TPath.Combine(FTempDir, 'master_no_copyright.ini');
+    TFile.WriteAllText(LFile,
+      '[Repository]' + sLineBreak +
+      'VersionFile=version.ini' + sLineBreak,
+      TEncoding.UTF8);
+    LMaster := LRepo.LoadMasterConfig(LFile);
+    try
+      Assert.AreEqual('', LMaster.Copyright);
+      Assert.AreEqual('', LMaster.ResolveCopyright(LVersion));
+    finally
+      LMaster.Free;
+    end;
+
+    LFile := TPath.Combine(FTempDir, 'master_copyright.ini');
+    TFile.WriteAllText(LFile,
+      '[Repository]' + sLineBreak +
+      'VersionFile=version.ini' + sLineBreak +
+      'Copyright=Copyright (c) $(YEAR) $(PRODUCT) Developers. All Rights Reserved.' + sLineBreak,
+      TEncoding.UTF8);
+    LMaster := LRepo.LoadMasterConfig(LFile);
+    try
+      Assert.AreEqual(
+        'Copyright (c) $(YEAR) $(PRODUCT) Developers. All Rights Reserved.',
+        LMaster.Copyright);
+      Assert.AreEqual(
+        'Copyright (c) 2026 TaurusTLS Developers. All Rights Reserved.',
+        LMaster.ResolveCopyright(LVersion));
+    finally
+      LMaster.Free;
+    end;
+
+    LFile := TPath.Combine(FTempDir, 'master_copyright_semicolon.ini');
+    TFile.WriteAllText(LFile,
+      '[Repository]' + sLineBreak +
+      'VersionFile=version.ini' + sLineBreak +
+      'Copyright=Copyright (c) 2026 Acme; Inc.' + sLineBreak,
+      TEncoding.UTF8);
+    Assert.WillRaise(
+      procedure
+      var
+        LInvalid: TMasterConfig;
+      begin
+        LInvalid := LRepo.LoadMasterConfig(LFile);
+        LInvalid.Free;
       end,
       EConfigError);
   finally

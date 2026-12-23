@@ -60,7 +60,8 @@ type
     constructor Create(const ATemplatePath: string;
       AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes);
     /// <summary>Validates template size/content and expands version placeholders into UTF-8 (no BOM) AOutputPath.</summary>
-    procedure Write(const AOutputPath: string; const AVersion: TVersionInfo);
+    procedure Write(const AOutputPath: string; const AVersion: TVersionInfo;
+      const ACopyright: string = '');
     /// <summary>Normalized path to the source include template file.</summary>
     property TemplatePath: string read FTemplatePath;
     /// <summary>Maximum template file size in bytes allowed when reading TemplatePath.</summary>
@@ -305,10 +306,11 @@ begin
 end;
 
 procedure TVersionIncludeWriter.Write(const AOutputPath: string;
-  const AVersion: TVersionInfo);
+  const AVersion: TVersionInfo; const ACopyright: string);
 var
   LNormalizedOut: string;
   LProduct: string;
+  LCopyright: string;
   LContent: string;
   LLastChange: string;
   LYear: string;
@@ -317,6 +319,14 @@ begin
   TSanitizer.ValidateFileSize(FTemplatePath, FMaxFileSizeBytes);
 
   LProduct := SanitizeProduct(AVersion.Product, LNormalizedOut);
+  LCopyright := '';
+  if not ACopyright.Trim.IsEmpty then
+  begin
+    LCopyright := TSanitizer.SanitizeText(ACopyright, 'Copyright',
+      LNormalizedOut, 'Repository', 'Copyright', True);
+    // Escape single quotes so $(COPYRIGHT) stays valid inside Pascal single-quoted string literals.
+    LCopyright := LCopyright.Replace('''', '''''');
+  end;
 
   LContent := TFile.ReadAllText(FTemplatePath, TEncoding.UTF8);
   if Pos(#0, LContent) > 0 then
@@ -328,6 +338,9 @@ begin
   LLastChange := TVersionInfo.FormatUtcIso8601(AVersion.LastChangeUtc);
   LYear := IntToStr(YearOf(AVersion.LastChangeUtc));
 
+  // Expand $(COPYRIGHT) before $(PRODUCT) and $(YEAR) so embedded placeholders also resolve.
+  LContent := StringReplace(LContent, '$(COPYRIGHT)', LCopyright,
+    [rfReplaceAll, rfIgnoreCase]);
   LContent := StringReplace(LContent, '$(PRODUCT)', LProduct,
     [rfReplaceAll, rfIgnoreCase]);
   LContent := StringReplace(LContent, '$(MAJOR)', IntToStr(AVersion.Major),
