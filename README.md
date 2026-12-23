@@ -4,38 +4,26 @@
 
 It uses only the Delphi RTL and pure-Pascal `Xml.omnixmldom` (no third-party packages), supports `Win32`, `Win64`, and `Linux64` (with optional `OSX64`/`OSXARM64`), and carries no hardcoded dependencies on any consumer repository.
 
-## Design & Tracking Documentation
+## Documentation
 
-- High-Level Design: [Doc/Design/VersionManager_HLD.md](Doc/Design/VersionManager_HLD.md)
-- Detailed Design: [Doc/Design/VersionManager_DDD.md](Doc/Design/VersionManager_DDD.md)
-- CLI & Engine Detailed Design: [Doc/Design/VersionManager_CLI_DDD.md](Doc/Design/VersionManager_CLI_DDD.md)
-- Gate Exit Criteria: [Doc/Design/Exit_Criteria.md](Doc/Design/Exit_Criteria.md)
-- Project Tracker: [Doc/Design/Project_Tracker.md](Doc/Design/Project_Tracker.md)
+- **INI Configuration Reference:** [Doc/Configuration_Reference.md](Doc/Configuration_Reference.md) *(mandatory/optional keys, defaults, validation rules, compiler condition mapping, and placeholders)*
+- Software Design documents are located in [Doc/Design/](Doc/Design/).
 
 ## Building & Testing
 
-### Application (`Source/versionmanager.dpr` / `Source/versionmanager.dproj`)
-Compiled exclusively with Delphi (no FPC/Lazarus tool build):
+### Application (`Source/versionmanager.dproj`)
+Open and build `Source/versionmanager.dproj` in RAD Studio / Delphi (`Win32`, `Win64`, or `Linux64`; Linux64 requires the corresponding platform SDK). Built exclusively with Delphi (no FPC/Lazarus tool build).
 
-```text
-# Win32
-dcc32.exe -B -Q -W+ -H+ -E"Temp\Bin\Win32" -N0"Temp\DCU\Win32" Source\versionmanager.dpr
-
-# Win64
-dcc64.exe -B -Q -W+ -H+ -E"Temp\Bin\Win64" -N0"Temp\DCU\Win64" Source\versionmanager.dpr
-
-# Linux64 (requires installed Linux64 SDK)
-dcclinux64.exe -B -Q -W+ -H+ --syslibroot:"<ubuntu-sdk>" --libpath:"<bds>\lib\linux64\release;<sdk-lib-paths>" -E"Temp\Bin\Linux64" -N0"Temp\DCU\Linux64" Source\versionmanager.dpr
-```
-
-### Automated Tests (`Tests/VersionManagerTests.dpr` / `Tests/VersionManagerTests.dproj`)
-Uses **DUnitX 2.0.1** (via `$(DUNITX)` or `-U"<path-to-DUnitX>\Source;Source"`). Verified on **Win32**, **Win64**, and **Linux64 (`wsl -d CI`)** with zero warnings, zero hints, and zero memory leaks.
+### Automated Tests (`Tests/VersionManagerTests.dproj`)
+Open and build `Tests/VersionManagerTests.dproj` in RAD Studio / Delphi. Requires **DUnitX 2.0.x**, configured via the `$(DUNITX)` environment variable or the IDE library/search path.
 
 ## CLI Usage
 
 ```text
-versionmanager <command> [options]
+versionmanager [options] <command> [options]
 ```
+
+Options may be placed before or after the command (`generate`, `bump`, or `validate`).
 
 ### Commands
 
@@ -54,11 +42,11 @@ Long flags accept `--flag value` or `--flag=value`; short flags accept `-f value
 | Long Flag | Short | Value | Commands | Default / Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `--workspace` | `-w` | `<dir>` | `generate`, `bump`, `validate` | Current working directory |
-| `--config` | `-c` | `<file>` | `generate`, `bump`, `validate` | `<workspace>/versionmanager.ini` |
-| `--target` | `-t` | `<list>` | `generate`, `validate`, `bump --generate` | All discovered targets |
-| `--exclude-target` | `-x` | `<list>` | `generate`, `validate`, `bump --generate` | None |
-| `--include` | `-i` | `<list>` | `generate`, `validate`, `bump --generate` | Extra unit include globs |
-| `--exclude` | `-e` | `<list>` | `generate`, `validate`, `bump --generate` | Extra unit exclude globs |
+| `--config` | `-c` | `<file>` | `generate`, `bump`, `validate` | `<workspace>/versionmanager.ini`. May point outside `--workspace`; templates and `TargetsConfigDir` fall back to the config directory and its parent. |
+| `--target` | `-t` | `<names>` | `generate`, `validate`, `bump --generate` | All discovered targets. Selecting a `.groupproj` target automatically includes its `[Group] Members`. |
+| `--exclude-target` | `-x` | `<names>` | `generate`, `validate`, `bump --generate` | None |
+| `--include` | `-i` | `<globs>` | `generate`, `validate`, `bump --generate` | Extra unit include globs |
+| `--exclude` | `-e` | `<globs>` | `generate`, `validate`, `bump --generate` | Extra unit exclude globs |
 | `--major` | *(none)* | *(flag)* | `bump` | Increment `Major`, reset `Minor := 0`, advance `Release.Build` |
 | `--minor` | *(none)* | *(flag)* | `bump` | Increment `Minor`, advance `Release.Build` |
 | `--generate` | *(none)* | *(flag)* | `bump` | Run target generation immediately after bumping |
@@ -87,24 +75,35 @@ Conflict rules: `--major` and `--minor` cannot be combined; `--verbose` and `--q
 
 ```text
 # Validate configs, templates, and source scanning without writing files
-versionmanager validate --workspace . --config versionmanager.ini --verbose
+versionmanager validate -w . -c config/versionmanager.ini --verbose
 
-# Generate all targets in CI or locally
-versionmanager generate -w . -c versionmanager.ini --log-file Temp/generate.log
+# Generate all configured targets at once
+versionmanager generate -w . -c config/versionmanager.ini
 
-# Generate selected targets with an extra exclusion glob (dry run)
-versionmanager generate -w . -t Pkg_RT,Pkg_DT -e "Source/Experimental/*.pas" --dry-run
+# Generate using a master config stored outside the workspace
+versionmanager generate -w ..\TaurusTLS -c config/versionmanager.ini --log-file Temp/generate.log
+
+# Generate a single Delphi version (project group expands its RT/DT member packages)
+versionmanager generate -w . -c config/versionmanager.ini -t d13_TaurusTLSAll.groupproj
+
+# Generate multiple Delphi versions and Lazarus packages together
+versionmanager generate -w . -c config/versionmanager.ini -t d12_TaurusTLSAll.groupproj,d13_TaurusTLSAll.groupproj,lazarus_taurustlsrt,lazarus_taurustlsldsgn
+
+# Preview generation with an extra exclusion glob (dry run)
+versionmanager generate -w . -c config/versionmanager.ini -e "Source/Experimental/*.pas" --dry-run
 
 # Bump build number and regenerate all targets in one step
-versionmanager bump -w . -c versionmanager.ini --generate
+versionmanager bump -w . -c config/versionmanager.ini --generate
 
 # Bump minor version without regenerating project files yet
-versionmanager bump --minor -w . -c versionmanager.ini
+versionmanager bump --minor -w . -c config/versionmanager.ini
 ```
 
 ## Configuration & Version Schemas
 
-Paths accept both `/` and `\` (normalized to the host OS separator at runtime) and spaces do not require quoting in INI files. Generated target paths use canonical IDE separators (`\` for Delphi, `/` for Lazarus). Source scanning uses UTF-8 with BOM detection and falls back cleanly to ASCII for legacy ANSI Pascal/form files.
+For the complete list of mandatory and optional keys, defaults, validation rules, compiler condition mapping, and template placeholders, see the [INI Configuration Reference](Doc/Configuration_Reference.md).
+
+Paths accept both `/` and `\` (normalized to the host OS separator at runtime) and spaces do not require quoting in INI files. Generated target paths use canonical IDE separators (`\` for Delphi, `/` for Lazarus). Source scanning uses UTF-8 with BOM detection and falls back cleanly to ASCII for legacy ANSI Pascal/form files. All generated files end with a trailing line break: Delphi `.dproj`/`.groupproj` files omit the `<?xml?>` prolog with 4-space indentation, while Lazarus `.lpk`/`.lpi` files keep the UTF-8 prolog followed by a line break and 2-space indentation.
 
 ### Master Configuration (`versionmanager.ini`)
 
@@ -115,15 +114,21 @@ VersionCompatFile=version.txt
 VersionIncludeFile=Source/Product_Vers.inc
 VersionIncludeTemplate=templates/Product_Vers.inc.template
 TemplatesDir=templates
-TargetsConfigDir=targets
+TargetsConfigDir=config/targets
+Copyright=Copyright (c) $(YEAR) $(PRODUCT) Developers.  All Rights Reserved.
 
 [Scanner]
 ExcludedDirs=.git;.svn;__history;__recovery;Temp;backup;lib;bin;DCU;dcu
 ```
 
-### Authoritative Version Source (`version.ini`) & Compatibility Output (`version.txt`)
+`VersionIncludeFile` and `VersionIncludeTemplate` must be configured together (or both omitted). `Copyright` is optional, supports `$(YEAR)` and `$(PRODUCT)`, rejects `;`, and updates `.inc` (`$(COPYRIGHT)`), `.dproj` (`LegalCopyright`), and `.dspec` (`metadata.copyright`).
 
-`version.ini` is the authoritative source of truth (`LastChange` is stored in UTC ISO-8601 format):
+### Master Version Source (`version.ini`) & Compatibility Output (`version.txt`)
+
+`version.ini` is the **master version source** (`LastChange` is stored in UTC ISO-8601 format). The legacy `version.txt` file is generated read-only for backward compatibility only and is never read back by `versionmanager`:
+
+- Committing `version.ini` and running `versionmanager generate` always uses the exact values defined in `version.ini` without modifying it.
+- Running `versionmanager bump` always updates `version.ini` (along with configured version artifacts, and targets when `--generate` is specified).
 
 ```ini
 [Version]
@@ -135,9 +140,9 @@ Build=61
 LastChange=2026-12-19T00:00:00Z
 ```
 
-When `VersionCompatFile` is configured, a read-only `version.txt` is generated automatically (`# Auto-generated file, do not edit`).
+When `VersionCompatFile` is configured, a read-only `version.txt` is generated automatically (`# Auto-generated file, do not edit`). For `.dspec` packages, versions are emitted as 3-part SemVer (`Major.Minor.SemVerPatch`), where `SemVerPatch = (Release shl 16) or Build`.
 
-### Unified Per-Target Configuration (`targets/*.ini`)
+### Unified Per-Target Configuration (`targets/**/*.ini`)
 
 ```ini
 [Target]
@@ -146,6 +151,7 @@ Kind=dproj                ; dproj | groupproj | dpk | lpk | lpi | dspec
 Template=templates/MyPackage_RT.dproj
 Output=Packages/Delphi/MyPackage_RT.dproj
 PackageType=RunTime       ; RunTime | DesignTime | Application
+LibSuffix=auto            ; Optional (Delphi packages): omitted | auto | <version>
 
 [Units]
 Include=Source/*.pas;Source/Core/*.pas
@@ -167,11 +173,25 @@ Items=rtl;inet
 
 [Compiler.Common]
 Defines=PROJECT_DEFINE
-SearchPaths=Source;Source/Core
+SearchPaths=Source;Source/Core;$(INDY_PATH)\Lib\System
 
 [Compiler.Debug]
 Defines=DEBUG
 
 [Compiler.Release]
 Defines=RELEASE
+```
+
+Project group (`Kind=groupproj`) targets use `[Group]` to rebuild member projects and dependencies dynamically:
+
+```ini
+[Target]
+Name=d13_TaurusTLSAll.groupproj
+Kind=groupproj
+Template=templates/delphi/TaurusTLSAll.groupproj
+Output=Packages/d13/TaurusAll.groupproj
+PackageType=RunTime
+
+[Group]
+Members=d13_TaurusTLS_RT_dproj;d13_TaurusTLS_DT_dproj(d13_TaurusTLS_RT_dproj)
 ```
