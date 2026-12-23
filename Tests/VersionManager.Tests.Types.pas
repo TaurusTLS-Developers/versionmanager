@@ -67,12 +67,14 @@ type
     [Test]
     [TestCase('tkDproj,tcDelphi')]
     [TestCase('tkGroupProj,tcDelphi')]
-    [TestCase('tkDpk,tcDelphi')]
     [TestCase('tkDspec,tcDelphi')]
     [TestCase('tkLpk,tcLazarus')]
     [TestCase('tkLpi,tcLazarus')]
     procedure TargetConfig_DefaultToolchainForKind_MapsExpectedToolchain(
       AKind: TTargetKind; AExpected: TToolchainKind);
+
+    [Test]
+    procedure TargetConfig_IsDelphiPackage_OnlyTrueForDelphiPackages;
 
     [Test]
     procedure MasterConfig_DefaultsMaxFileSizeAndOwnsExcludedDirs;
@@ -727,6 +729,36 @@ begin
   LVersion := TVersionInfo.CreateUTC('TaurusTLS', 2, 3, High(Word), High(Word));
   Assert.AreEqual(High(Cardinal), LVersion.SemVerPatch);
   Assert.AreEqual('2.3.4294967295', LVersion.AsSemVerString);
+end;
+
+procedure TVersionManagerTypesTests.TargetConfig_IsDelphiPackage_OnlyTrueForDelphiPackages;
+var
+  LTarget: TTargetConfig;
+begin
+  LTarget := TTargetConfig.Create;
+  try
+    LTarget.Kind := tkDproj;
+    LTarget.PackageType := ptRunTime;
+    Assert.IsTrue(LTarget.IsDelphiPackage);
+
+    LTarget.PackageType := ptDesignTime;
+    Assert.IsTrue(LTarget.IsDelphiPackage);
+
+    LTarget.PackageType := ptApplication;
+    Assert.IsFalse(LTarget.IsDelphiPackage);
+
+    LTarget.PackageType := ptRunTime;
+    LTarget.Kind := tkGroupProj;
+    Assert.IsFalse(LTarget.IsDelphiPackage);
+    LTarget.Kind := tkLpk;
+    Assert.IsFalse(LTarget.IsDelphiPackage);
+    LTarget.Kind := tkLpi;
+    Assert.IsFalse(LTarget.IsDelphiPackage);
+    LTarget.Kind := tkDspec;
+    Assert.IsFalse(LTarget.IsDelphiPackage);
+  finally
+    LTarget.Free;
+  end;
 end;
 
 initialization

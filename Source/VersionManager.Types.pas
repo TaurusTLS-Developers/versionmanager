@@ -33,7 +33,7 @@ type
   TLogLevel = (llDebug, llInfo, llWarning, llError);
 
   /// <summary>Supported target project or package artifact formats.</summary>
-  TTargetKind = (tkDproj, tkGroupProj, tkDpk, tkLpk, tkLpi, tkDspec);
+  TTargetKind = (tkDproj, tkGroupProj, tkLpk, tkLpi, tkDspec);
 
   /// <summary>Target IDE/compiler toolchain controlling path separators and resource rules.</summary>
   TToolchainKind = (tcDelphi, tcLazarus);
@@ -218,6 +218,8 @@ type
     destructor Destroy; override;
     /// <summary>Returns the canonical toolchain associated with a target format.</summary>
     class function DefaultToolchainForKind(AKind: TTargetKind): TToolchainKind; static;
+    /// <summary>Returns True when this target is a Delphi package (.dproj with RunTime or DesignTime).</summary>
+    function IsDelphiPackage: Boolean;
     property Name: string read FName write FName;
     property Kind: TTargetKind read FKind write FKind;
     property Toolchain: TToolchainKind read FToolchain write FToolchain;
@@ -740,6 +742,11 @@ begin
     Result := tcLazarus
   else
     Result := tcDelphi;
+end;
+
+function TTargetConfig.IsDelphiPackage: Boolean;
+begin
+  Result := (FKind = tkDproj) and (FPackageType in [ptRunTime, ptDesignTime]);
 end;
 
 { TMasterConfig }

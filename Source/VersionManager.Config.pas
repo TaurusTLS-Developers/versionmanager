@@ -179,8 +179,6 @@ begin
     Result := tkDproj
   else if LNormalized = 'groupproj' then
     Result := tkGroupProj
-  else if LNormalized = 'dpk' then
-    Result := tkDpk
   else if LNormalized = 'lpk' then
     Result := tkLpk
   else if LNormalized = 'lpi' then

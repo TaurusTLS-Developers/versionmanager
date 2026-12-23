@@ -117,6 +117,13 @@ begin
     '  </ItemGroup>' +
     '</Project>');
 
+  WriteFixture('templates/DemoDelphi.dpk',
+    'package DemoDelphi;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    'requires' + sLineBreak +
+    '  rtl;' + sLineBreak +
+    'end.' + sLineBreak);
+
   WriteFixture('templates/DemoLaz.lpk',
     '<?xml version="1.0" encoding="UTF-8"?>' +
     '<CONFIG>' +
@@ -135,6 +142,11 @@ begin
     '  </PropertyGroup>' +
     '  <ItemGroup/>' +
     '</Project>');
+
+  WriteFixture('templates/DemoSkip.dpk',
+    'package DemoSkip;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    'end.' + sLineBreak);
 
   WriteFixture('targets/delphi.ini',
     '[Target]' + sLineBreak +
@@ -194,7 +206,6 @@ begin
   try
     Assert.IsTrue(LRegistry.HasTransformerFor(tkDproj));
     Assert.IsTrue(LRegistry.HasTransformerFor(tkGroupProj));
-    Assert.IsTrue(LRegistry.HasTransformerFor(tkDpk));
     Assert.IsTrue(LRegistry.HasTransformerFor(tkDspec));
     Assert.IsTrue(LRegistry.HasTransformerFor(tkLpk));
     Assert.IsTrue(LRegistry.HasTransformerFor(tkLpi));
@@ -399,7 +410,14 @@ begin
 
     // Invalid XML template -> ExitCodeTransformError (6)
     CreateStandardWorkspace;
-    WriteFixture('templates/DemoLaz.lpk', '<CONFIG><MissingPackage/></CONFIG>');
+    WriteFixture('templates/DemoDelphi.dpk',
+    'package DemoDelphi;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    'requires' + sLineBreak +
+    '  rtl;' + sLineBreak +
+    'end.' + sLineBreak);
+
+  WriteFixture('templates/DemoLaz.lpk', '<CONFIG><MissingPackage/></CONFIG>');
     LRequest.Action := caGenerate;
     LResult := LEngine.Execute(LRequest);
     try
@@ -424,26 +442,11 @@ var
   LResult: TEngineResult;
 begin
   CreateStandardWorkspace;
-  WriteFixture('templates/DemoDelphi.dpk',
-    'package DemoDelphi;' + sLineBreak +
-    '{$R *.res}' + sLineBreak +
-    'requires' + sLineBreak +
-    '  rtl;' + sLineBreak +
-    'end.' + sLineBreak);
   WriteFixture('templates/DemoAll.groupproj',
     '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
     '  <ItemGroup><Projects Include="Placeholder.dproj"><Dependencies/></Projects></ItemGroup>' +
     '  <Import Project="$(BDS)\Bin\CodeGear.Group.Targets"/>' +
     '</Project>');
-  WriteFixture('targets/delphi_dpk.ini',
-    '[Target]' + sLineBreak +
-    'Name=DemoDelphi_dpk' + sLineBreak +
-    'Kind=dpk' + sLineBreak +
-    'Template=templates/DemoDelphi.dpk' + sLineBreak +
-    'Output=Out/Delphi/DemoDelphi.dpk' + sLineBreak +
-    'PackageType=RunTime' + sLineBreak +
-    '[Units]' + sLineBreak +
-    'Include=Source/*.pas' + sLineBreak);
   WriteFixture('targets/group.ini',
     '[Target]' + sLineBreak +
     'Name=DemoGroup' + sLineBreak +
@@ -466,11 +469,13 @@ begin
     try
       Assert.IsTrue(LResult.Success);
       Assert.AreEqual(Integer(ExitCodeSuccess), LResult.ExitCode);
-      // DemoDelphi (.dproj), paired DemoDelphi_dpk (.dpk), and DemoGroup (.groupproj) last.
-      Assert.AreEqual(3, LResult.ProcessedTargets.Count);
-      Assert.AreEqual('DemoGroup', LResult.ProcessedTargets[2]);
+      // Single DemoDelphi target produces both .dproj and .dpk, followed by DemoGroup (.groupproj).
+      Assert.AreEqual(2, LResult.ProcessedTargets.Count);
+      Assert.AreEqual('DemoGroup', LResult.ProcessedTargets[1]);
       Assert.IsTrue(FixtureExists('Out/Delphi/DemoDelphi.dproj'));
       Assert.IsTrue(FixtureExists('Out/Delphi/DemoDelphi.dpk'));
+      Assert.IsTrue(LResult.UpdatedFiles.Text.Contains('DemoDelphi.dproj'));
+      Assert.IsTrue(LResult.UpdatedFiles.Text.Contains('DemoDelphi.dpk'));
       Assert.IsTrue(ReadFixture('Out/Delphi/DemoAll.groupproj').Contains('Include="DemoDelphi.dproj"'));
       Assert.IsFalse(FixtureExists('Out/Lazarus/DemoLaz.lpk'));
     finally
@@ -570,6 +575,43 @@ begin
     finally
       LResult.Free;
     end;
+
+    // 4. Existing .dproj template with missing paired .dpk template fails validate and generate.
+    WriteFixture('templates/no_dpk.dproj',
+      '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+      '  <PropertyGroup Condition="''$(Base)''!=''''"/>' +
+      '  <ItemGroup/>' +
+      '</Project>');
+    WriteFixture('targets/missing_dpk.ini',
+      '[Target]' + sLineBreak +
+      'Name=MissingDpk' + sLineBreak +
+      'Kind=dproj' + sLineBreak +
+      'PackageType=RunTime' + sLineBreak +
+      'Template=templates/no_dpk.dproj' + sLineBreak +
+      'Output=Out/Delphi/MissingDpk.dproj' + sLineBreak);
+    LRequest.Overrides.TargetFilter.Clear;
+    LRequest.Overrides.TargetFilter.Add('MissingDpk');
+
+    LRequest.Action := caValidate;
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeConfigError), LResult.ExitCode);
+      Assert.IsTrue(LResult.Errors.Text.Contains('Paired .dpk template file not found'));
+    finally
+      LResult.Free;
+    end;
+
+    LRequest.Action := caGenerate;
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsFalse(LResult.Success);
+      Assert.AreEqual(Integer(ExitCodeTransformError), LResult.ExitCode);
+      Assert.IsTrue(LResult.Errors.Text.Contains('Paired .dpk template file not found'));
+      Assert.IsFalse(FixtureExists('Out/Delphi/MissingDpk.dproj'));
+    finally
+      LResult.Free;
+    end;
   finally
     LRequest.Free;
     LEngine.Free;
@@ -623,6 +665,10 @@ begin
     '  <PropertyGroup Condition="''$(Base)''!=''''"/>' +
     '  <ItemGroup><DelphiCompile Include="$(MainSource)"/></ItemGroup>' +
     '</Project>');
+  WriteFixture('ExternalRepo/templates/Demo.dpk',
+    'package Demo;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    'end.' + sLineBreak);
 
   LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
   LEngine := TVersionManagerFactory.CreateEngine(nil, LRegistry);

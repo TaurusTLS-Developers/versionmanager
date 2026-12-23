@@ -60,6 +60,9 @@ type
 
     [Test]
     procedure DspecTransformer_Copyright_UpdatesOrInsertsYamlAndJsonAndQuotesSpecialValues;
+
+    [Test]
+    procedure DprojTransformer_PairedDpk_MissingTemplateFailsAndApplicationSkipsDpk;
   end;
 
 implementation
@@ -132,6 +135,12 @@ begin
     '    <BuildConfiguration Include="Base"><Key>Base</Key></BuildConfiguration>' +
     '  </ItemGroup>' +
     '</Project>');
+  WriteFixture('templates/Pkg_RT.dpk',
+    'package Pkg_RT;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    'requires' + sLineBreak +
+    '  rtl;' + sLineBreak +
+    'end.' + sLineBreak);
 
   LMaster := TMasterConfig.Create;
   LTarget := TTargetConfig.Create;
@@ -305,10 +314,10 @@ begin
   try
     LMaster.WorkspaceRoot := FTempDir;
     LTarget.Name := 'Pkg_RT';
-    LTarget.Kind := tkDpk;
+    LTarget.Kind := tkDproj;
     LTarget.Toolchain := tcDelphi;
-    LTarget.TemplatePath := 'templates/Pkg_NoContains.dpk';
-    LTarget.OutputPath := 'Packages/Delphi/Pkg_RT.dpk';
+    LTarget.TemplatePath := 'templates/Pkg_NoContains.dproj';
+    LTarget.OutputPath := 'Packages/Delphi/Pkg_RT.dproj';
 
     LUnit1 := TUnitFileEntry.Create;
     LFiles.Units.Add(LUnit1);
@@ -338,7 +347,7 @@ begin
     Assert.IsTrue(LOut.Contains('MainDlg in ''..\..\Source\MainDlg.pas'' {dlgMain};'));
 
     // Replace existing contains section
-    LTarget.TemplatePath := 'templates/Pkg_WithContains.dpk';
+    LTarget.TemplatePath := 'templates/Pkg_WithContains.dproj';
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
       LTransformer.Transform(LContext);
@@ -458,6 +467,14 @@ begin
     '    <Source><Source Name="MainSource">Pkg_RT.dpk</Source></Source>' +
     '  </Delphi.Personality></BorlandProject></ProjectExtensions>' +
     '</Project>');
+  WriteFixture('templates/Pkg_RT.dpk',
+    'package Pkg_RT;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    '{$LIBSUFFIX AUTO}' + sLineBreak +
+    'requires' + sLineBreak +
+    '  rtl,' + sLineBreak +
+    '  IndyCore;' + sLineBreak +
+    'end.' + sLineBreak);
 
   LMaster := TMasterConfig.Create;
   LTarget := TTargetConfig.Create;
@@ -500,6 +517,12 @@ begin
     Assert.IsFalse(LOutXml.Contains('Include="IndyCore.dcp"'));
     Assert.IsTrue(LOutXml.Contains('<DCC_UnitSearchPath>$(INDY);..\..\Source;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>'));
     Assert.IsTrue(LOutXml.EndsWith(sLineBreak));
+
+    // Paired .dpk is generated from the same single target config with matching basename.
+    Assert.IsTrue(ReadFixture('Packages/Delphi/Pkg_RTForIndy370.dpk').Contains('package Pkg_RTForIndy370;'));
+    Assert.IsTrue(ReadFixture('Packages/Delphi/Pkg_RTForIndy370.dpk').Contains('  IndySystem370,'));
+    Assert.IsTrue(ReadFixture('Packages/Delphi/Pkg_RTForIndy370.dpk').Contains('  IndyCore370;'));
+    Assert.IsFalse(ReadFixture('Packages/Delphi/Pkg_RTForIndy370.dpk').Contains('.dcp'));
   finally
     LTransformer.Free;
     LFiles.Free;
@@ -534,10 +557,10 @@ begin
   try
     LMaster.WorkspaceRoot := FTempDir;
     LTarget.Name := 'Pkg_RTForIndy370_dpk';
-    LTarget.Kind := tkDpk;
+    LTarget.Kind := tkDproj;
     LTarget.Toolchain := tcDelphi;
-    LTarget.TemplatePath := 'templates/Pkg_RT.dpk';
-    LTarget.OutputPath := 'Packages/Delphi/Pkg_RTForIndy370.dpk';
+    LTarget.TemplatePath := 'templates/Pkg_RT.dproj';
+    LTarget.OutputPath := 'Packages/Delphi/Pkg_RTForIndy370.dproj';
     LTarget.Dependencies.Add('rtl');
     LTarget.Dependencies.Add('IndySystem370.dcp');
     LTarget.Dependencies.Add('IndyCore370');
@@ -667,6 +690,14 @@ begin
     '  </PropertyGroup>' +
     '  <ItemGroup><DelphiCompile Include="$(MainSource)"/></ItemGroup>' +
     '</Project>');
+  WriteFixture('templates/Pkg.dpk',
+    'package Pkg;' + sLineBreak +
+    '{$R *.res}' + sLineBreak +
+    '{$LIBSUFFIX AUTO}' + sLineBreak +
+    '{$RUNONLY}' + sLineBreak +
+    'requires' + sLineBreak +
+    '  rtl;' + sLineBreak +
+    'end.' + sLineBreak);
 
   LMaster := TMasterConfig.Create;
   LTarget := TTargetConfig.Create;
@@ -746,9 +777,9 @@ begin
   try
     LMaster.WorkspaceRoot := FTempDir;
     LTarget.Name := 'Pkg';
-    LTarget.Kind := tkDpk;
-    LTarget.TemplatePath := 'templates/Pkg.dpk';
-    LTarget.OutputPath := 'Packages/Pkg.dpk';
+    LTarget.Kind := tkDproj;
+    LTarget.TemplatePath := 'templates/Pkg.dproj';
+    LTarget.OutputPath := 'Packages/Pkg.dproj';
     LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
 
     // 1. Omitted -> {$LIBSUFFIX ...} removed
@@ -770,7 +801,7 @@ begin
       'requires' + sLineBreak +
       '  rtl;' + sLineBreak +
       'end.' + sLineBreak);
-    LTarget.TemplatePath := 'templates/PkgNoSuffix.dpk';
+    LTarget.TemplatePath := 'templates/PkgNoSuffix.dproj';
     LTarget.LibSuffix := 'auto';
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
@@ -783,7 +814,7 @@ begin
     Assert.IsTrue(LOutDpk.IndexOf('{$LIBSUFFIX AUTO}') < LOutDpk.IndexOf('{$RUNONLY}'));
 
     // 3. Explicit version -> {$LIBSUFFIX '230'}
-    LTarget.TemplatePath := 'templates/Pkg.dpk';
+    LTarget.TemplatePath := 'templates/Pkg.dproj';
     LTarget.LibSuffix := '230';
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
@@ -827,6 +858,7 @@ begin
     LTarget.Name := 'PkgCopyright';
     LTarget.Kind := tkDproj;
     LTarget.Toolchain := tcDelphi;
+    LTarget.PackageType := ptApplication;
     LTarget.TemplatePath := 'templates/PkgCopyright.dproj';
     LTarget.OutputPath := 'Packages/PkgCopyright.dproj';
     LVersion := TVersionInfo.CreateUTC('TaurusTLS', 2, 1, 0, 7,
@@ -962,6 +994,69 @@ begin
     finally
       LJsonObj.Free;
     end;
+  finally
+    LTransformer.Free;
+    LFiles.Free;
+    LTarget.Free;
+    LMaster.Free;
+  end;
+end;
+
+procedure TVersionManagerDelphiTargetsTests.DprojTransformer_PairedDpk_MissingTemplateFailsAndApplicationSkipsDpk;
+var
+  LMaster: TMasterConfig;
+  LTarget: TTargetConfig;
+  LFiles: TResolvedTargetFiles;
+  LVersion: TVersionInfo;
+  LContext: TTransformContext;
+  LTransformer: TDprojTransformer;
+begin
+  WriteFixture('templates/OnlyDproj.dproj',
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' +
+    '  <PropertyGroup Condition="''$(Base)''!=''''"/>' +
+    '  <ItemGroup/>' +
+    '</Project>');
+
+  LMaster := TMasterConfig.Create;
+  LTarget := TTargetConfig.Create;
+  LFiles := TResolvedTargetFiles.Create;
+  LTransformer := TDprojTransformer.Create;
+  try
+    LMaster.WorkspaceRoot := FTempDir;
+    LTarget.Name := 'OnlyDproj';
+    LTarget.Kind := tkDproj;
+    LTarget.PackageType := ptRunTime;
+    LTarget.TemplatePath := 'templates/OnlyDproj.dproj';
+    LTarget.OutputPath := 'Packages/OnlyDproj.dproj';
+    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+
+    // RunTime package without paired .dpk template fails before writing .dproj.
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      Assert.WillRaise(
+        procedure
+        begin
+          LTransformer.Transform(LContext);
+        end,
+        ETargetTransformError);
+    finally
+      LContext.Free;
+    end;
+    Assert.IsFalse(TFile.Exists(TPath.Combine(FTempDir,
+      TPath.Combine('Packages', 'OnlyDproj.dproj'))));
+
+    // Application .dproj succeeds without a paired .dpk template.
+    LTarget.PackageType := ptApplication;
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    Assert.IsTrue(TFile.Exists(TPath.Combine(FTempDir,
+      TPath.Combine('Packages', 'OnlyDproj.dproj'))));
+    Assert.IsFalse(TFile.Exists(TPath.Combine(FTempDir,
+      TPath.Combine('Packages', 'OnlyDproj.dpk'))));
   finally
     LTransformer.Free;
     LFiles.Free;

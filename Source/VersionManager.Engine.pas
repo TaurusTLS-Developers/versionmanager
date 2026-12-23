@@ -83,7 +83,6 @@ begin
   try
     LRegistry.RegisterTransformer(TDprojTransformer.Create);
     LRegistry.RegisterTransformer(TGroupProjTransformer.Create);
-    LRegistry.RegisterTransformer(TDpkTransformer.Create);
     LRegistry.RegisterTransformer(TDspecTransformer.Create);
     LRegistry.RegisterTransformer(TLpkTransformer.Create);
     LRegistry.RegisterTransformer(TLpiTransformer.Create);
@@ -271,8 +270,6 @@ var
   LTarget: TTargetConfig;
   LMember: TGroupMemberEntry;
   LMemberTarget: TTargetConfig;
-  LCandidate: TTargetConfig;
-  LPairedDpkPath: string;
 begin
   if not ACatalog.TryGetValue(ATargetName, LTarget) then
     Exit;
@@ -293,24 +290,6 @@ begin
       ASelected.Add(LMemberTarget.Name, LMemberTarget);
       if LMemberTarget.Kind = tkGroupProj then
         ExpandGroupSelection(LMemberTarget.Name, ACatalog, ASelected, AExcludes);
-    end;
-
-    // Auto-include any paired .dpk target sharing the same output directory and basename as a member .dproj.
-    if LMemberTarget.Kind = tkDproj then
-    begin
-      LPairedDpkPath := ChangeFileExt(LMemberTarget.OutputPath, '.dpk');
-      for LCandidate in ACatalog.Values do
-      begin
-        if (LCandidate.Kind = tkDpk) and
-          SameText(LCandidate.OutputPath, LPairedDpkPath) and
-          (not IsTargetExcluded(LCandidate.Name, AExcludes)) and
-          (not ASelected.ContainsKey(LCandidate.Name)) then
-        begin
-          LogDebug('Including paired package source target "%s" for "%s"',
-            [LCandidate.Name, LMemberTarget.Name]);
-          ASelected.Add(LCandidate.Name, LCandidate);
-        end;
-      end;
     end;
   end;
 end;
@@ -517,6 +496,8 @@ begin
         LOutputPath := TPathHelper.ResolvePath(AMaster.WorkspaceRoot,
           LTarget.OutputPath);
         AResult.UpdatedFiles.Add(LOutputPath);
+        if LTarget.IsDelphiPackage then
+          AResult.UpdatedFiles.Add(ChangeFileExt(LOutputPath, '.dpk'));
       end;
     end;
   finally
@@ -536,6 +517,7 @@ var
   LTargetName: string;
   LTarget: TTargetConfig;
   LTemplatePath: string;
+  LDpkTemplatePath: string;
   LResolvedFiles: TResolvedTargetFiles;
 begin
   LMaster := LoadMasterConfig(ARequest);
@@ -562,6 +544,18 @@ begin
                   [LTarget.Name, LTemplatePath]),
                 LTemplatePath, 'Target', 'Template');
             TSanitizer.ValidateFileSize(LTemplatePath, LMaster.MaxFileSizeBytes);
+
+            if LTarget.IsDelphiPackage then
+            begin
+              LDpkTemplatePath := LMaster.ResolveConfigFile(
+                ChangeFileExt(LTarget.TemplatePath.Trim, '.dpk'));
+              if not TFile.Exists(LDpkTemplatePath) then
+                raise EConfigError.Create(
+                  Format('Paired .dpk template file not found for target "%s": %s',
+                    [LTarget.Name, LDpkTemplatePath]),
+                  LDpkTemplatePath, 'Target', 'Template');
+              TSanitizer.ValidateFileSize(LDpkTemplatePath, LMaster.MaxFileSizeBytes);
+            end;
 
             LResolvedFiles := LScanner.ResolveFiles(LTarget, ARequest.Overrides);
             try

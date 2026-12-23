@@ -343,10 +343,10 @@ begin
     TDirectory.CreateDirectory(LDupDir);
     TFile.WriteAllText(TPath.Combine(LDupDir, 'a.ini'),
       '[Target]' + sLineBreak + 'Name=DupTarget' + sLineBreak +
-      'Kind=dpk' + sLineBreak + 'Output=a.dpk' + sLineBreak, TEncoding.UTF8);
+      'Kind=dproj' + sLineBreak + 'Output=a.dproj' + sLineBreak, TEncoding.UTF8);
     TFile.WriteAllText(TPath.Combine(LDupDir, 'b.ini'),
       '[Target]' + sLineBreak + 'Name=duptarget' + sLineBreak +
-      'Kind=dpk' + sLineBreak + 'Output=b.dpk' + sLineBreak, TEncoding.UTF8);
+      'Kind=dproj' + sLineBreak + 'Output=b.dproj' + sLineBreak, TEncoding.UTF8);
 
     Assert.WillRaise(
       procedure
@@ -429,8 +429,8 @@ begin
     TFile.WriteAllText(LFile,
       '[Target]' + sLineBreak +
       'Name=PkgNoSuffix' + sLineBreak +
-      'Kind=dpk' + sLineBreak +
-      'Output=Out/PkgNoSuffix.dpk' + sLineBreak,
+      'Kind=dproj' + sLineBreak +
+      'Output=Out/PkgNoSuffix.dproj' + sLineBreak,
       TEncoding.UTF8);
     LTarget := LRepo.LoadTargetConfig(LFile);
     try
@@ -456,8 +456,8 @@ begin
     TFile.WriteAllText(LFile,
       '[Target]' + sLineBreak +
       'Name=Pkg230' + sLineBreak +
-      'Kind=dpk' + sLineBreak +
-      'Output=Out/Pkg230.dpk' + sLineBreak +
+      'Kind=dproj' + sLineBreak +
+      'Output=Out/Pkg230.dproj' + sLineBreak +
       'LibSuffix=230' + sLineBreak,
       TEncoding.UTF8);
     LTarget := LRepo.LoadTargetConfig(LFile);
@@ -466,6 +466,23 @@ begin
     finally
       LTarget.Free;
     end;
+
+    // Standalone Kind=dpk is removed; packages use Kind=dproj.
+    TFile.WriteAllText(LFile,
+      '[Target]' + sLineBreak +
+      'Name=LegacyDpk' + sLineBreak +
+      'Kind=dpk' + sLineBreak +
+      'Output=Out/LegacyDpk.dpk' + sLineBreak,
+      TEncoding.UTF8);
+    Assert.WillRaise(
+      procedure
+      var
+        LInvalid: TTargetConfig;
+      begin
+        LInvalid := LRepo.LoadTargetConfig(LFile);
+        LInvalid.Free;
+      end,
+      EConfigError);
   finally
     LRepo.Free;
   end;

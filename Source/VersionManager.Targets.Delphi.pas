@@ -51,6 +51,8 @@ type
   public
     /// <summary>Returns tkDproj.</summary>
     function GetKind: TTargetKind; override;
+    /// <summary>Transforms the .dproj template and, for RunTime/DesignTime packages, its paired .dpk template.</summary>
+    procedure Transform(AContext: TTransformContext); override;
   end;
 
   /// <summary>Transforms Delphi .groupproj XML templates, preserving template XML when [Group] Members is empty.</summary>
@@ -90,9 +92,11 @@ type
     function InjectResourceDirectives(const ASource: string;
       AContext: TTransformContext): string;
   public
-    /// <summary>Returns tkDpk.</summary>
+    /// <summary>Returns tkDproj because .dpk files are paired with Delphi package .dproj targets.</summary>
     function GetKind: TTargetKind; override;
-    /// <summary>Updates package identity, requires, contains, and resource directives, writing UTF-8 (no BOM) unless DryRun.</summary>
+    /// <summary>Resolves and verifies the paired .dpk template derived from AContext.TargetConfig.TemplatePath.</summary>
+    function ResolvePairedDpkTemplatePath(AContext: TTransformContext): string;
+    /// <summary>Updates paired .dpk package identity, requires, contains, and resource directives, writing UTF-8 (no BOM) unless DryRun.</summary>
     procedure Transform(AContext: TTransformContext); override;
   end;
 
@@ -599,6 +603,29 @@ begin
   ApplyCompilerConditions(ADoc, AContext);
 end;
 
+procedure TDprojTransformer.Transform(AContext: TTransformContext);
+var
+  LDpkTransformer: TDpkTransformer;
+begin
+  ValidateContext(AContext);
+  // Check the .dproj template first so missing .dproj errors are reported before paired .dpk checks.
+  ResolveTemplatePath(AContext);
+  if AContext.TargetConfig.IsDelphiPackage then
+  begin
+    LDpkTransformer := TDpkTransformer.Create;
+    try
+      // Verify the paired .dpk template exists before writing the .dproj output.
+      LDpkTransformer.ResolvePairedDpkTemplatePath(AContext);
+      inherited Transform(AContext);
+      LDpkTransformer.Transform(AContext);
+    finally
+      LDpkTransformer.Free;
+    end;
+  end
+  else
+    inherited Transform(AContext);
+end;
+
 procedure TDprojTransformer.UpdateDllSuffix(const ADoc: IXMLDocument;
   const ALibSuffix: string);
 var
@@ -860,7 +887,28 @@ end;
 
 function TDpkTransformer.GetKind: TTargetKind;
 begin
-  Result := tkDpk;
+  Result := tkDproj;
+end;
+
+function TDpkTransformer.ResolvePairedDpkTemplatePath(
+  AContext: TTransformContext): string;
+var
+  LRaw: string;
+  LDpkTemplate: string;
+begin
+  LRaw := AContext.TargetConfig.TemplatePath.Trim;
+  if LRaw.IsEmpty then
+    raise ETargetTransformError.Create(
+      Format('Target "%s" does not specify a template path', [AContext.TargetConfig.Name]),
+      AContext.TargetConfig.Name, AContext.TargetConfig.OutputPath);
+
+  LDpkTemplate := ChangeFileExt(LRaw, '.dpk');
+  Result := AContext.MasterConfig.ResolveConfigFile(LDpkTemplate);
+  if not TFile.Exists(Result) then
+    raise ETargetTransformError.Create(
+      Format('Paired .dpk template file not found for target "%s": %s',
+        [AContext.TargetConfig.Name, Result]),
+      AContext.TargetConfig.Name, Result);
 end;
 
 function TDpkTransformer.ReadValidatedTemplate(const ATemplatePath: string;
@@ -1123,12 +1171,12 @@ var
   LContent: string;
 begin
   ValidateContext(AContext);
-  LTemplatePath := ResolveTemplatePath(AContext);
-  LOutputPath := ResolveOutputPath(AContext);
+  LTemplatePath := ResolvePairedDpkTemplatePath(AContext);
+  LOutputPath := ChangeFileExt(ResolveOutputPath(AContext), '.dpk');
 
   LContent := ReadValidatedTemplate(LTemplatePath,
     AContext.MasterConfig.MaxFileSizeBytes);
-  LContent := UpdatePackageName(LContent, AContext.TargetConfig.OutputPath,
+  LContent := UpdatePackageName(LContent, LOutputPath,
     AContext.TargetConfig.Name);
   LContent := UpdateLibSuffix(LContent, AContext.TargetConfig.LibSuffix);
   LContent := InjectResourceDirectives(LContent, AContext);
