@@ -828,7 +828,7 @@ begin
   FParser.RegisterOption('quiet', '--quiet', '-q', ovkFlag, '',
     'Show warnings and errors only');
   FParser.RegisterOption('log-file', '--log-file', '-l', ovkSingleValue,
-    '<file>', 'Log output file path for UTC ISO-8601 logs');
+    '<file>', 'Write timestamped log output to file');
 end;
 
 function TCliArgParser.NormalizeCliPath(const ARawValue,

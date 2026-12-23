@@ -53,7 +53,7 @@ Long flags accept `--flag value` or `--flag=value`; short flags accept `-f value
 | `--dry-run` | `-n` | *(flag)* | `generate`, `bump` | Preview actions without writing any files |
 | `--verbose` | `-v` | *(flag)* | `generate`, `bump`, `validate` | Enable `DEBUG` console logging |
 | `--quiet` | `-q` | *(flag)* | `generate`, `bump`, `validate` | Show `WARN` and `ERROR` console logs only |
-| `--log-file` | `-l` | `<file>` | `generate`, `bump`, `validate` | Write UTF-8 ISO-8601 UTC logs to file (in addition to console) |
+| `--log-file` | `-l` | `<file>` | `generate`, `bump`, `validate` | Write timestamped log output to file (in addition to console) |
 | `--help` | `-h`, `/?` | *(flag)* | any | Show help message |
 | `--version` | *(none)* | *(flag)* | standalone | Show tool version banner |
 
