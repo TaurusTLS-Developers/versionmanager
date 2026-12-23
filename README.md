@@ -1,6 +1,6 @@
 # VersionManager
 
-`VersionManager` (`2.0.0`) is a standalone **Delphi** CLI and shared engine utility that deterministically generates **Delphi** (`.dproj`, `.groupproj`, `.dpk`, `.dspec`) and **Lazarus** (`.lpk`, `.lpi`) project/package files, Pascal version include (`.inc`) files, and optional read-only `version.txt` compatibility files from XML/text templates and INI configurations.
+`VersionManager` (`2.0.0`) is a standalone **Delphi** CLI and shared engine utility that deterministically generates **Delphi** (`.dproj` with paired `.dpk`, `.groupproj`, `.dspec`) and **Lazarus** (`.lpk`, `.lpi`) project/package files, Pascal version include (`.inc`) files, and optional read-only `version.txt` compatibility files from XML/text templates and INI configurations.
 
 It uses only the Delphi RTL and pure-Pascal `Xml.omnixmldom` (no third-party packages), supports `Win32`, `Win64`, and `Linux64` (with optional `OSX64`/`OSXARM64`), and carries no hardcoded dependencies on any consumer repository.
 
@@ -147,7 +147,7 @@ When `VersionCompatFile` is configured, a read-only `version.txt` is generated a
 ```ini
 [Target]
 Name=MyPackage_RT
-Kind=dproj                ; dproj | groupproj | dpk | lpk | lpi | dspec
+Kind=dproj                ; dproj (with paired .dpk for packages) | groupproj | lpk | lpi | dspec
 Template=templates/MyPackage_RT.dproj
 Output=Packages/Delphi/MyPackage_RT.dproj
 PackageType=RunTime       ; RunTime | DesignTime | Application

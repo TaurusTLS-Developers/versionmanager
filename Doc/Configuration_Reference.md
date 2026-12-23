@@ -12,7 +12,7 @@ This document describes all INI configuration files read by `versionmanager`, in
 | --- | --- | --- |
 | **Master config** | `versionmanager.ini` (or `-c` / `--config`) | Repository paths, version include settings, copyright string, scanner exclusions, and file-size limit. |
 | **Version file** | `version.ini` (configured by `[Repository] VersionFile`) | Current product name, 4-part numeric version, and UTC timestamp. |
-| **Target configs** | `<TargetsConfigDir>/**/*.ini` | Per-target generation rules for Delphi (`.dproj`, `.groupproj`, `.dpk`, `.dspec`) and Lazarus (`.lpk`, `.lpi`). |
+| **Target configs** | `<TargetsConfigDir>/**/*.ini` | Per-target generation rules for Delphi (`.dproj` + paired `.dpk`, `.groupproj`, `.dspec`) and Lazarus (`.lpk`, `.lpi`). |
 
 ### Common Rules
 
@@ -119,12 +119,12 @@ Discovered recursively by `TConfigRepository.LoadTargetConfigs` (matching `*.ini
 | Key | Requirement | Default | Valid Values & Description |
 | --- | --- | --- | --- |
 | `Name` | **Mandatory** | — | Unique identifier for the target (used by `--target` / `--exclude-target` and `[Group] Members`). |
-| `Kind` | **Mandatory** | — | Output format (case-insensitive): `dproj`, `groupproj`, `dpk`, `lpk`, `lpi`, `dspec`. |
+| `Kind` | **Mandatory** | — | Output format (case-insensitive): `dproj`, `groupproj`, `lpk`, `lpi`, `dspec`. For `dproj` with `PackageType=RunTime` or `DesignTime`, the paired `.dpk` template and output (same directory and basename) are automatically validated and transformed alongside `.dproj`. `PackageType=Application` transforms `.dproj` only. |
 | `Output` | **Mandatory** | — | Destination file path relative to `WorkspaceRoot`. |
 | `Template` | Optional in parser, **required at transform time** | *(empty)* | Source template path (resolved via `WorkspaceRoot`, then external `-c` fallback). Missing file fails fast during generation/validation. |
-| `Toolchain` | Optional | Derived from `Kind` | `delphi` (default for `dproj`, `groupproj`, `dpk`, `dspec`) or `lazarus` (default for `lpk`, `lpi`). |
+| `Toolchain` | Optional | Derived from `Kind` | `delphi` (default for `dproj`, `groupproj`, `dspec`) or `lazarus` (default for `lpk`, `lpi`). |
 | `PackageType` | Optional | `RunTime` | `runtime`, `designtime`, or `application` (case-insensitive). |
-| `LibSuffix` | Optional | *(empty)* | Delphi packages (`.dproj` and `.dpk`) only:<br>• **Unset / empty:** removes `{$LIBSUFFIX}` / `<DllSuffix>`.<br>• `auto`: emits `{$LIBSUFFIX AUTO}` / `<DllSuffix>$(Auto)</DllSuffix>`.<br>• `<version>` (e.g. `230`): emits `{$LIBSUFFIX '230'}` / `<DllSuffix>230</DllSuffix>`. |
+| `LibSuffix` | Optional | *(empty)* | Delphi packages (`Kind=dproj` with `RunTime`/`DesignTime`, applied to both `.dproj` and paired `.dpk`):<br>• **Unset / empty:** removes `{$LIBSUFFIX}` / `<DllSuffix>`.<br>• `auto`: emits `{$LIBSUFFIX AUTO}` / `<DllSuffix>$(Auto)</DllSuffix>`.<br>• `<version>` (e.g. `230`): emits `{$LIBSUFFIX '230'}` / `<DllSuffix>230</DllSuffix>`. |
 
 ### `[Units]`
 
