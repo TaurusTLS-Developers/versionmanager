@@ -45,4 +45,18 @@
         <CallTarget Targets="versionmanager:Make;VersionManagerTests:Make"/>
     </Target>
     <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
+    <ItemGroup Condition="'$(BuildGroup)'=='Release'">
+        <BuildGroupProject Include="Tests\VersionManagerTests.dproj">
+            <ProjectGuid>{C8F4B8A2-4D9E-4B1C-8A23-9E41D7F2B301}</ProjectGuid>
+            <Configurations>Debug</Configurations>
+            <Platforms>Win64</Platforms>
+            <Enabled>False</Enabled>
+        </BuildGroupProject>
+        <BuildGroupProject Include="Source\versionmanager.dproj">
+            <ProjectGuid>{75E3740C-2FF1-4996-A3EC-D8AB16DF108D}</ProjectGuid>
+            <Configurations>Release</Configurations>
+            <Platforms>Linux64;Win64</Platforms>
+            <Enabled>True</Enabled>
+        </BuildGroupProject>
+    </ItemGroup>
 </Project>

@@ -17,6 +17,17 @@ Open and build `Source/versionmanager.dproj` in RAD Studio / Delphi (`Win32`, `W
 ### Automated Tests (`Tests/VersionManagerTests.dproj`)
 Open and build `Tests/VersionManagerTests.dproj` in RAD Studio / Delphi. Requires **DUnitX 2.0.x**, configured via the `$(DUNITX)` environment variable or the IDE library/search path.
 
+### Publishing Releases (`Scripts/publish-release.ps1`)
+After building `Win64` and `Linux64` in **Release** configuration (`Source\Win64\Release\versionmanager.exe` and `Source\Linux64\Release\versionmanager`), package `SHA256SUMS.txt` and publish the GitHub Release via `gh` CLI:
+
+```powershell
+# Preview staged artifacts and gh command without publishing
+.\Scripts\publish-release.ps1 -Tag v2.0.0 -DryRun
+
+# Publish release (add -Draft to create a draft release)
+.\Scripts\publish-release.ps1 -Tag v2.0.0
+```
+
 ## CLI Usage
 
 ```text
