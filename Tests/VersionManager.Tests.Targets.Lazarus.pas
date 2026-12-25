@@ -106,6 +106,7 @@ begin
     '<CONFIG>' +
     '  <Package Version="5">' +
     '    <Name Value="DemoDsgn"/>' +
+    '    <Author Value="Template Author"/>' +
     '    <Type Value="DesignTime"/>' +
     '    <CompilerOptions>' +
     '      <Version Value="11"/>' +
@@ -133,6 +134,7 @@ begin
   LXmlIO := TXmlDocumentIO.Create;
   try
     LMaster.WorkspaceRoot := FTempDir;
+    LMaster.Author := 'TaurusTLS Developers';
     LTarget.Name := 'DemoDsgn';
     LTarget.Kind := tkLpk;
     LTarget.Toolchain := tcLazarus;
@@ -177,6 +179,9 @@ begin
     LDoc := LXmlIO.LoadFromString(ReadFixture('Packages/Lazarus/DemoDsgn.lpk'));
     LPackageNode := TXmlNodeQuery.FindByPath(LDoc.DocumentElement, 'Package');
     Assert.IsNotNull(LPackageNode);
+
+    Assert.AreEqual('TaurusTLS Developers',
+      TXmlNodeQuery.GetAttribute(TXmlNodeQuery.FindByPath(LPackageNode, 'Author'), 'Value'));
 
     LVersionNode := TXmlNodeQuery.FindByPath(LPackageNode, 'Version');
     Assert.AreEqual('2', TXmlNodeQuery.GetAttribute(LVersionNode, 'Major'));
@@ -268,6 +273,7 @@ begin
     '<CONFIG>' +
     '  <Package Version="5">' +
     '    <Name Value="DemoRT"/>' +
+    '    <Author Value="Template Author"/>' +
     '    <Version Major="1" Minor="0" Build="0"/>' +
     '    <Files/>' +
     '    <RequiredPkgs>' +
@@ -317,6 +323,8 @@ begin
     Assert.IsTrue(LOutXml.Contains(sLineBreak + '  <Package'));
     Assert.IsTrue(LOutXml.EndsWith(sLineBreak));
     LDoc := LXmlIO.LoadFromString(LOutXml);
+    Assert.AreEqual('Template Author',
+      TXmlNodeQuery.GetAttribute(TXmlNodeQuery.FindByPath(LDoc.DocumentElement, 'Package/Author'), 'Value'));
     LReqItems := TXmlNodeQuery.FindAllByTag(
       TXmlNodeQuery.FindByPath(LDoc.DocumentElement, 'Package/RequiredPkgs'),
       'Item', False);

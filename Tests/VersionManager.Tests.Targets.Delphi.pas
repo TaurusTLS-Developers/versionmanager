@@ -864,7 +864,7 @@ begin
     LVersion := TVersionInfo.CreateUTC('TaurusTLS', 2, 1, 0, 7,
       EncodeDate(2026, 3, 15));
 
-    // Unset Copyright preserves the template LegalCopyright value.
+    // Unset Author and Copyright preserve template CompanyName and LegalCopyright values.
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
       LTransformer.Transform(LContext);
@@ -872,10 +872,12 @@ begin
       LContext.Free;
     end;
     LOutXml := ReadFixture('Packages/PkgCopyright.dproj');
+    Assert.IsTrue(LOutXml.Contains('CompanyName=Acme'));
     Assert.IsTrue(LOutXml.Contains('LegalCopyright=Template Copyright'));
 
-    // Configured Copyright expands placeholders and updates LegalCopyright.
-    LMaster.Copyright := 'Copyright (c) $(YEAR) $(PRODUCT) Developers. All Rights Reserved.';
+    // Configured Author and Copyright expand placeholders and update CompanyName and LegalCopyright.
+    LMaster.Author := 'TaurusTLS Team';
+    LMaster.Copyright := 'Copyright (c) $(YEAR) $(AUTHOR) ($(PRODUCT)). All Rights Reserved.';
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
       LTransformer.Transform(LContext);
@@ -883,8 +885,10 @@ begin
       LContext.Free;
     end;
     LOutXml := ReadFixture('Packages/PkgCopyright.dproj');
+    Assert.IsTrue(LOutXml.Contains('CompanyName=TaurusTLS Team'));
+    Assert.IsFalse(LOutXml.Contains('CompanyName=Acme'));
     Assert.IsTrue(LOutXml.Contains(
-      'LegalCopyright=Copyright (c) 2026 TaurusTLS Developers. All Rights Reserved.'));
+      'LegalCopyright=Copyright (c) 2026 TaurusTLS Team (TaurusTLS). All Rights Reserved.'));
     Assert.IsFalse(LOutXml.Contains('LegalCopyright=Template Copyright'));
   finally
     LTransformer.Free;
@@ -905,11 +909,15 @@ var
   LYamlOut: string;
   LJsonObj: TJSONObject;
   LMetaObj: TJSONObject;
+  LAuthorsArr: TJSONArray;
 begin
   WriteFixture('templates/with_copyright.dspec',
     'metadata:' + sLineBreak +
     '  id: Demo.Pkg' + sLineBreak +
     '  version: 1.0.0' + sLineBreak +
+    '  authors:' + sLineBreak +
+    '    - Old Author 1' + sLineBreak +
+    '    - Old Author 2' + sLineBreak +
     '  copyright: Old Copyright' + sLineBreak);
   WriteFixture('templates/without_copyright.dspec',
     'metadata:' + sLineBreak +
@@ -918,7 +926,7 @@ begin
   WriteFixture('templates/meta_json.dspec',
     '{"version":"1.0.0","metadata":{"id":"Demo.Pkg"}}');
   WriteFixture('templates/top_json.dspec',
-    '{"version":"1.0.0","copyright":"Old"}');
+    '{"version":"1.0.0","authors":["Old Author"],"copyright":"Old"}');
 
   LMaster := TMasterConfig.Create;
   LTarget := TTargetConfig.Create;
@@ -926,7 +934,8 @@ begin
   LTransformer := TDspecTransformer.Create;
   try
     LMaster.WorkspaceRoot := FTempDir;
-    LMaster.Copyright := 'Copyright (c) $(YEAR) $(PRODUCT) Developers. All Rights Reserved.';
+    LMaster.Author := 'TaurusTLS Developers';
+    LMaster.Copyright := 'Copyright (c) $(YEAR) $(AUTHOR). All Rights Reserved.';
     LTarget.Name := 'DemoPkg';
     LTarget.Kind := tkDspec;
     LTarget.Toolchain := tcDelphi;
@@ -934,7 +943,7 @@ begin
     LVersion := TVersionInfo.CreateUTC('TaurusTLS', 3, 2, 1, 88,
       EncodeDate(2026, 6, 1));
 
-    // Update existing YAML metadata.copyright.
+    // Update existing YAML metadata.authors and metadata.copyright.
     LTarget.TemplatePath := 'templates/with_copyright.dspec';
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
@@ -944,10 +953,14 @@ begin
     end;
     LYamlOut := ReadFixture('pkg.dspec');
     Assert.IsTrue(LYamlOut.Contains(
+      '  authors:' + sLineBreak + '    - TaurusTLS Developers'));
+    Assert.IsFalse(LYamlOut.Contains('Old Author'));
+    Assert.IsTrue(LYamlOut.Contains(
       '  copyright: Copyright (c) 2026 TaurusTLS Developers. All Rights Reserved.'));
     Assert.IsFalse(LYamlOut.Contains('Old Copyright'));
 
-    // Insert YAML metadata.copyright when missing, quoting YAML-special values.
+    // Insert YAML metadata.copyright when missing (with Author unset), quoting YAML-special values.
+    LMaster.Author := '';
     LMaster.Copyright := 'Copyright: O''Reilly #1';
     LTarget.TemplatePath := 'templates/without_copyright.dspec';
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
@@ -959,8 +972,27 @@ begin
     LYamlOut := ReadFixture('pkg.dspec');
     Assert.IsTrue(LYamlOut.Contains('  version: 3.2.65624' + sLineBreak +
       '  copyright: ''Copyright: O''''Reilly #1'''));
+    Assert.IsFalse(LYamlOut.Contains('authors:'));
 
-    // JSON with metadata object inserts metadata.copyright.
+    // Insert both YAML metadata.authors and metadata.copyright when missing.
+    LMaster.Author := 'O''Reilly: Team';
+    LMaster.Copyright := 'Copyright (c) $(YEAR) $(AUTHOR)';
+    LTarget.TemplatePath := 'templates/without_copyright.dspec';
+    LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
+    try
+      LTransformer.Transform(LContext);
+    finally
+      LContext.Free;
+    end;
+    LYamlOut := ReadFixture('pkg.dspec');
+    Assert.IsTrue(LYamlOut.Contains(
+      '  version: 3.2.65624' + sLineBreak +
+      '  authors:' + sLineBreak +
+      '    - ''O''''Reilly: Team''' + sLineBreak +
+      '  copyright: ''Copyright (c) 2026 O''''Reilly: Team'''));
+
+    // JSON with metadata object inserts metadata.authors and metadata.copyright.
+    LMaster.Author := 'TaurusTLS Team';
     LMaster.Copyright := 'Copyright (c) $(YEAR) $(PRODUCT)';
     LTarget.TemplatePath := 'templates/meta_json.dspec';
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
@@ -974,12 +1006,16 @@ begin
       Assert.IsNotNull(LJsonObj);
       LMetaObj := LJsonObj.GetValue('metadata') as TJSONObject;
       Assert.IsNotNull(LMetaObj);
+      LAuthorsArr := LMetaObj.GetValue('authors') as TJSONArray;
+      Assert.IsNotNull(LAuthorsArr);
+      Assert.AreEqual(1, LAuthorsArr.Count);
+      Assert.AreEqual('TaurusTLS Team', LAuthorsArr.Items[0].Value);
       Assert.AreEqual('Copyright (c) 2026 TaurusTLS', LMetaObj.GetValue<string>('copyright'));
     finally
       LJsonObj.Free;
     end;
 
-    // JSON without metadata object updates top-level copyright.
+    // JSON without metadata object updates top-level authors and copyright.
     LTarget.TemplatePath := 'templates/top_json.dspec';
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
@@ -990,6 +1026,10 @@ begin
     LJsonObj := TJSONObject.ParseJSONValue(ReadFixture('pkg.dspec')) as TJSONObject;
     try
       Assert.IsNotNull(LJsonObj);
+      LAuthorsArr := LJsonObj.GetValue('authors') as TJSONArray;
+      Assert.IsNotNull(LAuthorsArr);
+      Assert.AreEqual(1, LAuthorsArr.Count);
+      Assert.AreEqual('TaurusTLS Team', LAuthorsArr.Items[0].Value);
       Assert.AreEqual('Copyright (c) 2026 TaurusTLS', LJsonObj.GetValue<string>('copyright'));
     finally
       LJsonObj.Free;

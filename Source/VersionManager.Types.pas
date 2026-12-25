@@ -126,17 +126,16 @@ type
     class function ResolveUtcTimestamp(ALastChangeUtc: TDateTime): TDateTime; static;
   public
     Product: string;
-    Author: string;
     Major: Word;
     Minor: Word;
     Release: Word;
     Build: Word;
     LastChangeUtc: TDateTime;
     /// <summary>Constructs TVersionInfo, converting ALastChangeLocal from local timezone to UTC when &gt; 0.</summary>
-    constructor Create(const AProduct, AAuthor: string; AMajor, AMinor, ARelease, ABuild: Word;
+    constructor Create(const AProduct: string; AMajor, AMinor, ARelease, ABuild: Word;
       ALastChangeLocal: TDateTime = 0);
     /// <summary>Constructs TVersionInfo using an already-UTC ALastChangeUtc timestamp (or current UTC when &lt;= 0).</summary>
-    class function CreateUTC(const AProduct, AAuthor : string; AMajor, AMinor, ARelease, ABuild: Word;
+    class function CreateUTC(const AProduct: string; AMajor, AMinor, ARelease, ABuild: Word;
       ALastChangeUtc: TDateTime = 0): TVersionInfo; static;
     /// <summary>Returns a copy with Major, Minor, and Release updated (non-lowering) and Build bumped monotonically.</summary>
     function SetVersion(AMajor, AMinor, ARelease: Word; ALastChangeUtc: TDateTime = 0): TVersionInfo;
@@ -255,6 +254,7 @@ type
     FVersionCompatFile: string;
     FVersionIncludeFile: string;
     FVersionIncludeTemplate: string;
+    FAuthor: string;
     FCopyright: string;
     FTemplatesDir: string;
     FTargetsConfigDir: string;
@@ -278,7 +278,9 @@ type
     property VersionCompatFile: string read FVersionCompatFile write FVersionCompatFile;
     property VersionIncludeFile: string read FVersionIncludeFile write FVersionIncludeFile;
     property VersionIncludeTemplate: string read FVersionIncludeTemplate write FVersionIncludeTemplate;
-    /// <summary>Optional copyright template supporting $(YEAR) and $(PRODUCT) placeholders.</summary>
+    /// <summary>Optional author/company name applied to $(AUTHOR), Delphi VerInfo_Keys CompanyName, .dspec authors, and Lazarus .lpk Author.</summary>
+    property Author: string read FAuthor write FAuthor;
+    /// <summary>Optional copyright template supporting $(YEAR), $(PRODUCT), and $(AUTHOR) placeholders.</summary>
     property Copyright: string read FCopyright write FCopyright;
     property TemplatesDir: string read FTemplatesDir write FTemplatesDir;
     property TargetsConfigDir: string read FTargetsConfigDir write FTargetsConfigDir;
@@ -551,21 +553,20 @@ begin
     Result := ALastChangeUtc;
 end;
 
-constructor TVersionInfo.Create(const AProduct, AAuthor : string; AMajor, AMinor, ARelease, ABuild: Word;
+constructor TVersionInfo.Create(const AProduct: string; AMajor, AMinor, ARelease, ABuild: Word;
   ALastChangeLocal: TDateTime);
 begin
   if ALastChangeLocal <= 0 then
     ALastChangeLocal := TTimeZone.Local.ToUniversalTime(Now)
   else
     ALastChangeLocal := TTimeZone.Local.ToUniversalTime(ALastChangeLocal);
-  Self := CreateUTC(AProduct, AAuthor, AMajor, AMinor, ARelease, ABuild, ALastChangeLocal);
+  Self := CreateUTC(AProduct, AMajor, AMinor, ARelease, ABuild, ALastChangeLocal);
 end;
 
-class function TVersionInfo.CreateUTC(const AProduct, AAuthor: string; AMajor, AMinor, ARelease,
+class function TVersionInfo.CreateUTC(const AProduct: string; AMajor, AMinor, ARelease,
   ABuild: Word; ALastChangeUtc: TDateTime): TVersionInfo;
 begin
   Result.Product := AProduct;
-  Result.Author := AAuthor;
   Result.Major := AMajor;
   Result.Minor := AMinor;
   Result.Release := ARelease;
@@ -835,7 +836,7 @@ begin
   LYear := IntToStr(YearOf(AVersion.LastChangeUtc));
   Result := StringReplace(Result, '$(YEAR)', LYear, [rfReplaceAll, rfIgnoreCase]);
   Result := StringReplace(Result, '$(PRODUCT)', AVersion.Product, [rfReplaceAll, rfIgnoreCase]);
-  Result := StringReplace(Result, '$(AUTHOR)',  AVersion.Author, [rfReplaceAll, rfIgnoreCase]);
+  Result := StringReplace(Result, '$(AUTHOR)', FAuthor, [rfReplaceAll, rfIgnoreCase]);
 end;
 
 { TResolvedTargetFiles }

@@ -550,6 +550,7 @@ begin
       TEncoding.UTF8);
     LMaster := LRepo.LoadMasterConfig(LFile);
     try
+      Assert.AreEqual('', LMaster.Author);
       Assert.AreEqual('', LMaster.Copyright);
       Assert.AreEqual('', LMaster.ResolveCopyright(LVersion));
     finally
@@ -560,19 +561,53 @@ begin
     TFile.WriteAllText(LFile,
       '[Repository]' + sLineBreak +
       'VersionFile=version.ini' + sLineBreak +
-      'Copyright=Copyright (c) $(YEAR) $(PRODUCT) Developers. All Rights Reserved.' + sLineBreak,
+      'Author=Acme Developers' + sLineBreak +
+      'Copyright=Copyright (c) $(YEAR) $(AUTHOR) ($(PRODUCT)). All Rights Reserved.' + sLineBreak,
       TEncoding.UTF8);
     LMaster := LRepo.LoadMasterConfig(LFile);
     try
+      Assert.AreEqual('Acme Developers', LMaster.Author);
       Assert.AreEqual(
-        'Copyright (c) $(YEAR) $(PRODUCT) Developers. All Rights Reserved.',
+        'Copyright (c) $(YEAR) $(AUTHOR) ($(PRODUCT)). All Rights Reserved.',
         LMaster.Copyright);
       Assert.AreEqual(
-        'Copyright (c) 2026 TaurusTLS Developers. All Rights Reserved.',
+        'Copyright (c) 2026 Acme Developers (TaurusTLS). All Rights Reserved.',
         LMaster.ResolveCopyright(LVersion));
     finally
       LMaster.Free;
     end;
+
+    LFile := TPath.Combine(FTempDir, 'master_author_semicolon.ini');
+    TFile.WriteAllText(LFile,
+      '[Repository]' + sLineBreak +
+      'VersionFile=version.ini' + sLineBreak +
+      'Author=Acme; Inc.' + sLineBreak,
+      TEncoding.UTF8);
+    Assert.WillRaise(
+      procedure
+      var
+        LInvalid: TMasterConfig;
+      begin
+        LInvalid := LRepo.LoadMasterConfig(LFile);
+        LInvalid.Free;
+      end,
+      EConfigError);
+
+    LFile := TPath.Combine(FTempDir, 'master_copyright_missing_author.ini');
+    TFile.WriteAllText(LFile,
+      '[Repository]' + sLineBreak +
+      'VersionFile=version.ini' + sLineBreak +
+      'Copyright=Copyright (c) $(YEAR) $(AUTHOR). All Rights Reserved.' + sLineBreak,
+      TEncoding.UTF8);
+    Assert.WillRaise(
+      procedure
+      var
+        LInvalid: TMasterConfig;
+      begin
+        LInvalid := LRepo.LoadMasterConfig(LFile);
+        LInvalid.Free;
+      end,
+      EConfigError);
 
     LFile := TPath.Combine(FTempDir, 'master_copyright_semicolon.ini');
     TFile.WriteAllText(LFile,

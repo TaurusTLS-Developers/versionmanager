@@ -61,7 +61,7 @@ type
       AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes);
     /// <summary>Validates template size/content and expands version placeholders into UTF-8 (no BOM) AOutputPath.</summary>
     procedure Write(const AOutputPath: string; const AVersion: TVersionInfo;
-      const ACopyright: string = '');
+      const ACopyright: string = ''; const AAuthor: string = '');
     /// <summary>Normalized path to the source include template file.</summary>
     property TemplatePath: string read FTemplatePath;
     /// <summary>Maximum template file size in bytes allowed when reading TemplatePath.</summary>
@@ -178,7 +178,6 @@ function TVersionStore.Load: TVersionInfo;
 var
   LIni: TMemIniFile;
   LProduct: string;
-  LAuthor: string;
   LMajor: Word;
   LMinor: Word;
   LRelease: Word;
@@ -198,9 +197,6 @@ begin
     LProduct := SanitizeVersionField(
       LIni.ReadString(CVersionSection, 'Product', ''),
       'Version Product', 'Product');
-    LAuthor := SanitizeVersionField(
-      LIni.ReadString(CVersionSection, 'Author', ''),
-      'Version Author', 'Author');
     LMajor := ParseWordStrict(
       LIni.ReadString(CVersionSection, 'Major', ''), 'Major');
     LMinor := ParseWordStrict(
@@ -212,7 +208,7 @@ begin
     LLastChange := ParseUtcIso8601(
       LIni.ReadString(CVersionSection, 'LastChange', ''));
 
-    Result := TVersionInfo.CreateUTC(LProduct, LAuthor, LMajor, LMinor, LRelease, LBuild,
+    Result := TVersionInfo.CreateUTC(LProduct, LMajor, LMinor, LRelease, LBuild,
       LLastChange);
   finally
     LIni.Free;
@@ -222,12 +218,10 @@ end;
 procedure TVersionStore.Save(const AVersion: TVersionInfo);
 var
   LProduct: string;
-  LAuthor : string;
   LUtf8NoBom: TEncoding;
   LIni: TMemIniFile;
 begin
   LProduct := SanitizeVersionField(AVersion.Product, 'Version Product', 'Product');
-  LAuthor := SanitizeVersionField(AVersion.Author,'Version Author', 'Author');
   TPathHelper.EnsureParentDirectory(FFilePath);
 
   LUtf8NoBom := TUTF8Encoding.Create(False);
@@ -235,7 +229,6 @@ begin
     LIni := TMemIniFile.Create(FFilePath, LUtf8NoBom);
     try
       LIni.WriteString(CVersionSection, 'Product', LProduct);
-      LIni.WriteString(CVersionSection, 'Author', LAuthor);
       LIni.WriteInteger(CVersionSection, 'Major', AVersion.Major);
       LIni.WriteInteger(CVersionSection, 'Minor', AVersion.Minor);
       LIni.WriteInteger(CVersionSection, 'Release', AVersion.Release);
@@ -313,7 +306,7 @@ begin
 end;
 
 procedure TVersionIncludeWriter.Write(const AOutputPath: string;
-  const AVersion: TVersionInfo; const ACopyright: string);
+  const AVersion: TVersionInfo; const ACopyright, AAuthor: string);
 var
   LNormalizedOut: string;
   LProduct: string;
@@ -327,7 +320,14 @@ begin
   TSanitizer.ValidateFileSize(FTemplatePath, FMaxFileSizeBytes);
 
   LProduct := SanitizeProduct(AVersion.Product, LNormalizedOut);
-  LAuthor := SanitizeProduct(AVersion.Author, LNormalizedOut);
+  LAuthor := '';
+  if not AAuthor.Trim.IsEmpty then
+  begin
+    LAuthor := TSanitizer.SanitizeText(AAuthor, 'Author',
+      LNormalizedOut, 'Repository', 'Author', True);
+    // Escape single quotes so $(AUTHOR) stays valid inside Pascal single-quoted string literals.
+    LAuthor := LAuthor.Replace('''', '''''');
+  end;
   LCopyright := '';
   if not ACopyright.Trim.IsEmpty then
   begin
