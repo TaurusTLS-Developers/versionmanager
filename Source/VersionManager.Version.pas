@@ -178,6 +178,7 @@ function TVersionStore.Load: TVersionInfo;
 var
   LIni: TMemIniFile;
   LProduct: string;
+  LAuthor: string;
   LMajor: Word;
   LMinor: Word;
   LRelease: Word;
@@ -197,6 +198,9 @@ begin
     LProduct := SanitizeVersionField(
       LIni.ReadString(CVersionSection, 'Product', ''),
       'Version Product', 'Product');
+    LAuthor := SanitizeVersionField(
+      LIni.ReadString(CVersionSection, 'Author', ''),
+      'Version Author', 'Author');
     LMajor := ParseWordStrict(
       LIni.ReadString(CVersionSection, 'Major', ''), 'Major');
     LMinor := ParseWordStrict(
@@ -208,7 +212,7 @@ begin
     LLastChange := ParseUtcIso8601(
       LIni.ReadString(CVersionSection, 'LastChange', ''));
 
-    Result := TVersionInfo.CreateUTC(LProduct, LMajor, LMinor, LRelease, LBuild,
+    Result := TVersionInfo.CreateUTC(LProduct, LAuthor, LMajor, LMinor, LRelease, LBuild,
       LLastChange);
   finally
     LIni.Free;
@@ -218,10 +222,12 @@ end;
 procedure TVersionStore.Save(const AVersion: TVersionInfo);
 var
   LProduct: string;
+  LAuthor : string;
   LUtf8NoBom: TEncoding;
   LIni: TMemIniFile;
 begin
   LProduct := SanitizeVersionField(AVersion.Product, 'Version Product', 'Product');
+  LAuthor := SanitizeVersionField(AVersion.Author,'Version Author', 'Author');
   TPathHelper.EnsureParentDirectory(FFilePath);
 
   LUtf8NoBom := TUTF8Encoding.Create(False);
@@ -229,6 +235,7 @@ begin
     LIni := TMemIniFile.Create(FFilePath, LUtf8NoBom);
     try
       LIni.WriteString(CVersionSection, 'Product', LProduct);
+      LIni.WriteString(CVersionSection, 'Author', LAuthor);
       LIni.WriteInteger(CVersionSection, 'Major', AVersion.Major);
       LIni.WriteInteger(CVersionSection, 'Minor', AVersion.Minor);
       LIni.WriteInteger(CVersionSection, 'Release', AVersion.Release);
@@ -310,6 +317,7 @@ procedure TVersionIncludeWriter.Write(const AOutputPath: string;
 var
   LNormalizedOut: string;
   LProduct: string;
+  LAuthor: string;
   LCopyright: string;
   LContent: string;
   LLastChange: string;
@@ -319,6 +327,7 @@ begin
   TSanitizer.ValidateFileSize(FTemplatePath, FMaxFileSizeBytes);
 
   LProduct := SanitizeProduct(AVersion.Product, LNormalizedOut);
+  LAuthor := SanitizeProduct(AVersion.Author, LNormalizedOut);
   LCopyright := '';
   if not ACopyright.Trim.IsEmpty then
   begin
@@ -338,10 +347,12 @@ begin
   LLastChange := TVersionInfo.FormatUtcIso8601(AVersion.LastChangeUtc);
   LYear := IntToStr(YearOf(AVersion.LastChangeUtc));
 
-  // Expand $(COPYRIGHT) before $(PRODUCT) and $(YEAR) so embedded placeholders also resolve.
+  // Expand $(COPYRIGHT) before $(PRODUCT), $(AUTHOR) and $(YEAR) so embedded placeholders also resolve.
   LContent := StringReplace(LContent, '$(COPYRIGHT)', LCopyright,
     [rfReplaceAll, rfIgnoreCase]);
   LContent := StringReplace(LContent, '$(PRODUCT)', LProduct,
+    [rfReplaceAll, rfIgnoreCase]);
+  LContent := StringReplace(LContent, '$(AUTHOR)', LAuthor,
     [rfReplaceAll, rfIgnoreCase]);
   LContent := StringReplace(LContent, '$(MAJOR)', IntToStr(AVersion.Major),
     [rfReplaceAll, rfIgnoreCase]);

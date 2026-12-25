@@ -126,16 +126,17 @@ type
     class function ResolveUtcTimestamp(ALastChangeUtc: TDateTime): TDateTime; static;
   public
     Product: string;
+    Author: string;
     Major: Word;
     Minor: Word;
     Release: Word;
     Build: Word;
     LastChangeUtc: TDateTime;
     /// <summary>Constructs TVersionInfo, converting ALastChangeLocal from local timezone to UTC when &gt; 0.</summary>
-    constructor Create(const AProduct: string; AMajor, AMinor, ARelease, ABuild: Word;
+    constructor Create(const AProduct, AAuthor: string; AMajor, AMinor, ARelease, ABuild: Word;
       ALastChangeLocal: TDateTime = 0);
     /// <summary>Constructs TVersionInfo using an already-UTC ALastChangeUtc timestamp (or current UTC when &lt;= 0).</summary>
-    class function CreateUTC(const AProduct: string; AMajor, AMinor, ARelease, ABuild: Word;
+    class function CreateUTC(const AProduct, AAuthor : string; AMajor, AMinor, ARelease, ABuild: Word;
       ALastChangeUtc: TDateTime = 0): TVersionInfo; static;
     /// <summary>Returns a copy with Major, Minor, and Release updated (non-lowering) and Build bumped monotonically.</summary>
     function SetVersion(AMajor, AMinor, ARelease: Word; ALastChangeUtc: TDateTime = 0): TVersionInfo;
@@ -268,7 +269,7 @@ type
     function ResolveConfigDir(const ARelOrAbsPath: string): string;
     /// <summary>Resolves a config or template file relative to WorkspaceRoot, falling back to ConfigRoot and its parent directory.</summary>
     function ResolveConfigFile(const ARelOrAbsPath: string): string;
-    /// <summary>Expands $(YEAR) and $(PRODUCT) placeholders in Copyright using AVersion, returning empty when unset.</summary>
+    /// <summary>Expands $(YEAR), $(AUTHOR), and $(PRODUCT) placeholders in Copyright using AVersion, returning empty when unset.</summary>
     function ResolveCopyright(const AVersion: TVersionInfo): string;
     property WorkspaceRoot: string read FWorkspaceRoot write FWorkspaceRoot;
     /// <summary>Directory containing the loaded master INI file, used as fallback root for external configs and templates.</summary>
@@ -550,17 +551,17 @@ begin
     Result := ALastChangeUtc;
 end;
 
-constructor TVersionInfo.Create(const AProduct: string; AMajor, AMinor, ARelease, ABuild: Word;
+constructor TVersionInfo.Create(const AProduct, AAuthor : string; AMajor, AMinor, ARelease, ABuild: Word;
   ALastChangeLocal: TDateTime);
 begin
   if ALastChangeLocal <= 0 then
     ALastChangeLocal := TTimeZone.Local.ToUniversalTime(Now)
   else
     ALastChangeLocal := TTimeZone.Local.ToUniversalTime(ALastChangeLocal);
-  Self := CreateUTC(AProduct, AMajor, AMinor, ARelease, ABuild, ALastChangeLocal);
+  Self := CreateUTC(AProduct, AAuthor, AMajor, AMinor, ARelease, ABuild, ALastChangeLocal);
 end;
 
-class function TVersionInfo.CreateUTC(const AProduct: string; AMajor, AMinor, ARelease,
+class function TVersionInfo.CreateUTC(const AProduct, AAuthor: string; AMajor, AMinor, ARelease,
   ABuild: Word; ALastChangeUtc: TDateTime): TVersionInfo;
 begin
   Result.Product := AProduct;
@@ -833,6 +834,7 @@ begin
   LYear := IntToStr(YearOf(AVersion.LastChangeUtc));
   Result := StringReplace(Result, '$(YEAR)', LYear, [rfReplaceAll, rfIgnoreCase]);
   Result := StringReplace(Result, '$(PRODUCT)', AVersion.Product, [rfReplaceAll, rfIgnoreCase]);
+  Result := StringReplace(Result, '$(AUTHOR)',  AVersion.Author, [rfReplaceAll, rfIgnoreCase]);
 end;
 
 { TResolvedTargetFiles }
