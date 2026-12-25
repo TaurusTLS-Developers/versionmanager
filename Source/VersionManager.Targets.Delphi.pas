@@ -18,14 +18,14 @@ type
   private
     function UpdateVerInfoKeys(const AExistingKeys: string;
       const AVersion: TVersionInfo; const AOldBaseName: string = '';
-      const ANewBaseName: string = ''; const ACopyright: string = ''): string;
+      const ANewBaseName: string = ''; const ACopyright : string = ''; const ACompanyName : string = ''): string;
     procedure SetOrUpdateChildText(const AParent: IXMLNode;
       const ATagName, AValue: string);
     procedure SyncProjectIdentity(const ADoc: IXMLDocument;
       AContext: TTransformContext; out AOldBaseName, ANewBaseName: string);
     procedure UpdateVersionInfo(const ADoc: IXMLDocument;
       const AVersion: TVersionInfo; const AOldBaseName: string = '';
-      const ANewBaseName: string = ''; const ACopyright: string = '');
+      const ANewBaseName: string = ''; const ACopyright: string = ''; const ACompanyName : string = '');
     procedure UpdateDllSuffix(const ADoc: IXMLDocument;
       const ALibSuffix: string);
     function FindUnitsItemGroup(const ARoot: IXMLNode): IXMLNode;
@@ -138,7 +138,7 @@ end;
 
 function TDprojTransformer.UpdateVerInfoKeys(const AExistingKeys: string;
   const AVersion: TVersionInfo; const AOldBaseName,
-  ANewBaseName, ACopyright: string): string;
+  ANewBaseName, ACopyright, ACompanyName: string): string;
 var
   LEntries: TArray<string>;
   LResult: TStringList;
@@ -181,6 +181,8 @@ begin
         LResult.Add(LKey + '=' + IntToStr(AVersion.Build))
       else if (not ACopyright.IsEmpty) and (LKeyLower = 'legalcopyright') then
         LResult.Add(LKey + '=' + ACopyright)
+      else if (not ACompanyName.IsEmpty) and (LKeyLower = 'companyname') then
+        LResult.Add(LKey + '=' + ACompanyName)
       else if LRenameActive and
         ((LKeyLower = 'internalname') or (LKeyLower = 'originalfilename')) and
         LVal.StartsWith(AOldBaseName + '.', True) then
@@ -262,7 +264,7 @@ end;
 
 procedure TDprojTransformer.UpdateVersionInfo(const ADoc: IXMLDocument;
   const AVersion: TVersionInfo; const AOldBaseName, ANewBaseName,
-  ACopyright: string);
+  ACopyright, ACompanyName: string);
 var
   LGroups: TXmlNodeList;
   LGroup: IXMLNode;
@@ -301,7 +303,7 @@ begin
       LNode := TXmlNodeQuery.FindByPath(LGroup, 'VerInfo_Keys');
       if Assigned(LNode) and (not LNode.Text.Trim.IsEmpty) then
         LNode.Text := UpdateVerInfoKeys(LNode.Text, AVersion,
-          AOldBaseName, ANewBaseName, ACopyright);
+          AOldBaseName, ANewBaseName, ACopyright,ACompanyName);
     end;
   finally
     LGroups.Free;
@@ -597,7 +599,7 @@ var
 begin
   SyncProjectIdentity(ADoc, AContext, LOldBaseName, LNewBaseName);
   UpdateVersionInfo(ADoc, AContext.VersionInfo, LOldBaseName, LNewBaseName,
-    AContext.MasterConfig.ResolveCopyright(AContext.VersionInfo));
+    AContext.MasterConfig.ResolveCopyright(AContext.VersionInfo),AContext.VersionInfo.Author );
   UpdateDllSuffix(ADoc, AContext.TargetConfig.LibSuffix);
   UpdateUnitReferences(ADoc, AContext);
   ApplyCompilerConditions(ADoc, AContext);
