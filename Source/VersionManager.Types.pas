@@ -565,6 +565,7 @@ class function TVersionInfo.CreateUTC(const AProduct, AAuthor: string; AMajor, A
   ABuild: Word; ALastChangeUtc: TDateTime): TVersionInfo;
 begin
   Result.Product := AProduct;
+  Result.Author := AAuthor;
   Result.Major := AMajor;
   Result.Minor := AMinor;
   Result.Release := ARelease;
