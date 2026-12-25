@@ -445,7 +445,7 @@ begin
       AMaster.MaxFileSizeBytes);
     try
       LIncludeWriter.Write(LIncludePath, AVersion,
-        AMaster.ResolveCopyright(AVersion));
+        AMaster.ResolveCopyright(AVersion), AMaster.Author);
       AResult.UpdatedFiles.Add(LIncludePath);
       LogInfo('Updated version include file: %s', [LIncludePath]);
     finally

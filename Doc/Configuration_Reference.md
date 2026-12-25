@@ -45,7 +45,8 @@ Loaded by `TConfigRepository.LoadMasterConfig`.
 | `VersionCompatFile` | Optional | *(empty — disabled)* | Output path for the read-only compatibility `version.txt` file. |
 | `VersionIncludeFile` | Optional (paired) | *(empty — disabled)* | Output path for the generated Pascal version include (`.inc`) file. **Must** be set together with `VersionIncludeTemplate`. |
 | `VersionIncludeTemplate` | Optional (paired) | *(empty — disabled)* | Source template for the Pascal version include file. **Must** be set together with `VersionIncludeFile`. |
-| `Copyright` | Optional | *(empty — disabled)* | Copyright template string applied to version include `.inc` (`$(COPYRIGHT)`), Delphi `.dproj` (`VerInfo_Keys` `LegalCopyright`), and Delphi `.dspec` (`metadata.copyright`). Supports `$(YEAR)` and `$(PRODUCT)` placeholders. **Must not** contain `;` (delimiter conflict with Delphi `VerInfo_Keys`). When omitted/empty, existing template copyright values are preserved. |
+| `Author` | Optional | *(empty — disabled)* | Author/company name applied to version include `.inc` (`$(AUTHOR)`), `Copyright` (`$(AUTHOR)`), Delphi `.dproj` (`VerInfo_Keys` `CompanyName`), Delphi `.dspec` (`metadata.authors`), and Lazarus `.lpk` (`<Author Value="..."/>`). **Must not** contain `;` (delimiter conflict with Delphi `VerInfo_Keys`). When omitted/empty, existing template author values are preserved. |
+| `Copyright` | Optional | *(empty — disabled)* | Copyright template string applied to version include `.inc` (`$(COPYRIGHT)`), Delphi `.dproj` (`VerInfo_Keys` `LegalCopyright`), and Delphi `.dspec` (`metadata.copyright`). Supports `$(YEAR)`, `$(PRODUCT)`, and `$(AUTHOR)` placeholders. **Must not** contain `;` (delimiter conflict with Delphi `VerInfo_Keys`). Raises `EConfigError` when `$(AUTHOR)` is referenced while `Author` is empty. When omitted/empty, existing template copyright values are preserved. |
 | `TemplatesDir` | Optional | `templates` | Base templates directory path. |
 | `TargetsConfigDir` | Optional | `targets` | Directory recursively scanned for `*.ini` target configuration files (fallback-resolved for external `-c`). |
 | `MaxFileSizeBytes` | Optional | `16777216` (16 MiB) | Maximum allowed size in bytes for INI, template, and source files. Must be a positive 64-bit integer. |
@@ -68,7 +69,8 @@ VersionIncludeFile=Source/TaurusTLS_Vers.inc
 VersionIncludeTemplate=templates/TaurusTLS_Vers.inc.template
 TemplatesDir=templates
 TargetsConfigDir=config/targets
-Copyright=Copyright (c) $(YEAR) TaurusTLS Developers.  All Rights Reserved.
+Author=TaurusTLS Developers
+Copyright=Copyright (c) $(YEAR) $(AUTHOR).  All Rights Reserved.
 
 [Scanner]
 ExcludedDirs=.git;.svn;__history;__recovery;Temp;backup;lib;bin;Win32;Win64;WinARM64EC;Linux64;MacOS64;MacOSARM64;iOSDevice64;iOSSimARM64;Android;Android64
@@ -251,12 +253,22 @@ PackageType=RunTime
 
 All placeholders are matched case-insensitively.
 
+### `[Repository] Author` (`versionmanager.ini`)
+
+Applied when non-empty:
+- **`.inc`:** expanded via `$(AUTHOR)` (single quotes escaped as `''`) and inside `$(COPYRIGHT)`.
+- **`.dproj`:** updates `CompanyName=` in `VerInfo_Keys`.
+- **`.dspec` (YAML):** replaces existing `metadata.authors` list items (or inserts `metadata.authors` right after `metadata.version`) with a single entry formatted as a YAML scalar.
+- **`.dspec` (JSON):** updates or inserts `metadata.authors` (as a single-element JSON array) when a `metadata` object exists, otherwise top-level `authors`.
+- **Lazarus (`.lpk`):** sets `<Author Value="..."/>` on `<Package>`.
+
 ### `[Repository] Copyright` (`versionmanager.ini`)
 
 | Placeholder | Value |
 | --- | --- |
 | `$(YEAR)` | 4-digit year from `LastChange` (UTC) in `version.ini`. |
 | `$(PRODUCT)` | `Product` from `version.ini`. |
+| `$(AUTHOR)` | `Author` from `config/versionmanager.ini` (required if referenced). |
 
 Applied to:
 - **`.inc`:** expanded via `$(COPYRIGHT)` (single quotes escaped as `''`).
@@ -269,8 +281,9 @@ Applied to:
 
 | Placeholder | Value |
 | --- | --- |
-| `$(COPYRIGHT)` | Resolved `Copyright` string with `'` escaped as `''` (expanded before `$(PRODUCT)` and `$(YEAR)`). |
+| `$(COPYRIGHT)` | Resolved `Copyright` string with `'` escaped as `''` (expanded before `$(PRODUCT)`, `$(AUTHOR)`, and `$(YEAR)`). |
 | `$(PRODUCT)` | `Product` from `version.ini`. |
+| `$(AUTHOR)` | `Author` from `config/versionmanager.ini` with `'` escaped as `''`. |
 | `$(MAJOR)` | Major version number. |
 | `$(MINOR)` | Minor version number. |
 | `$(RELEASE)` | Release version number. |

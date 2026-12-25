@@ -345,6 +345,8 @@ begin
       AContext.TargetConfig.TemplatePath, 'Package');
 
   UpdatePackageVersion(LPackageNode, AContext.VersionInfo);
+  if not AContext.MasterConfig.Author.Trim.IsEmpty then
+    SetValueChild(LPackageNode, 'Author', AContext.MasterConfig.Author.Trim);
   UpdatePackageFiles(LPackageNode, AContext);
   UpdateRequiredPackageList(LPackageNode, 'RequiredPkgs', AContext);
   ApplyCommonCompilerOptions(LPackageNode, AContext);

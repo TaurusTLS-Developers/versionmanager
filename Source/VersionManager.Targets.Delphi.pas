@@ -18,14 +18,16 @@ type
   private
     function UpdateVerInfoKeys(const AExistingKeys: string;
       const AVersion: TVersionInfo; const AOldBaseName: string = '';
-      const ANewBaseName: string = ''; const ACopyright: string = ''): string;
+      const ANewBaseName: string = ''; const ACopyright: string = '';
+      const AAuthor: string = ''): string;
     procedure SetOrUpdateChildText(const AParent: IXMLNode;
       const ATagName, AValue: string);
     procedure SyncProjectIdentity(const ADoc: IXMLDocument;
       AContext: TTransformContext; out AOldBaseName, ANewBaseName: string);
     procedure UpdateVersionInfo(const ADoc: IXMLDocument;
       const AVersion: TVersionInfo; const AOldBaseName: string = '';
-      const ANewBaseName: string = ''; const ACopyright: string = '');
+      const ANewBaseName: string = ''; const ACopyright: string = '';
+      const AAuthor: string = '');
     procedure UpdateDllSuffix(const ADoc: IXMLDocument;
       const ALibSuffix: string);
     function FindUnitsItemGroup(const ARoot: IXMLNode): IXMLNode;
@@ -107,9 +109,11 @@ type
       AMaxBytes: Int64): string;
     function FormatYamlScalar(const AValue: string): string;
     function UpdateJsonSpec(const ASource, AVersionStr,
-      ATargetName: string; const ACopyright: string = ''): string;
+      ATargetName: string; const ACopyright: string = '';
+      const AAuthor: string = ''): string;
     function UpdateYamlSpec(const ASource, AVersionStr,
-      ATargetName: string; const ACopyright: string = ''): string;
+      ATargetName: string; const ACopyright: string = '';
+      const AAuthor: string = ''): string;
   public
     /// <summary>Returns tkDspec.</summary>
     function GetKind: TTargetKind; override;
@@ -138,7 +142,7 @@ end;
 
 function TDprojTransformer.UpdateVerInfoKeys(const AExistingKeys: string;
   const AVersion: TVersionInfo; const AOldBaseName,
-  ANewBaseName, ACopyright: string): string;
+  ANewBaseName, ACopyright, AAuthor: string): string;
 var
   LEntries: TArray<string>;
   LResult: TStringList;
@@ -181,6 +185,8 @@ begin
         LResult.Add(LKey + '=' + IntToStr(AVersion.Build))
       else if (not ACopyright.IsEmpty) and (LKeyLower = 'legalcopyright') then
         LResult.Add(LKey + '=' + ACopyright)
+      else if (not AAuthor.IsEmpty) and (LKeyLower = 'companyname') then
+        LResult.Add(LKey + '=' + AAuthor)
       else if LRenameActive and
         ((LKeyLower = 'internalname') or (LKeyLower = 'originalfilename')) and
         LVal.StartsWith(AOldBaseName + '.', True) then
@@ -262,7 +268,7 @@ end;
 
 procedure TDprojTransformer.UpdateVersionInfo(const ADoc: IXMLDocument;
   const AVersion: TVersionInfo; const AOldBaseName, ANewBaseName,
-  ACopyright: string);
+  ACopyright, AAuthor: string);
 var
   LGroups: TXmlNodeList;
   LGroup: IXMLNode;
@@ -301,7 +307,7 @@ begin
       LNode := TXmlNodeQuery.FindByPath(LGroup, 'VerInfo_Keys');
       if Assigned(LNode) and (not LNode.Text.Trim.IsEmpty) then
         LNode.Text := UpdateVerInfoKeys(LNode.Text, AVersion,
-          AOldBaseName, ANewBaseName, ACopyright);
+          AOldBaseName, ANewBaseName, ACopyright, AAuthor);
     end;
   finally
     LGroups.Free;
@@ -597,7 +603,8 @@ var
 begin
   SyncProjectIdentity(ADoc, AContext, LOldBaseName, LNewBaseName);
   UpdateVersionInfo(ADoc, AContext.VersionInfo, LOldBaseName, LNewBaseName,
-    AContext.MasterConfig.ResolveCopyright(AContext.VersionInfo));
+    AContext.MasterConfig.ResolveCopyright(AContext.VersionInfo),
+    AContext.MasterConfig.Author);
   UpdateDllSuffix(ADoc, AContext.TargetConfig.LibSuffix);
   UpdateUnitReferences(ADoc, AContext);
   ApplyCompilerConditions(ADoc, AContext);
@@ -1318,12 +1325,13 @@ begin
 end;
 
 function TDspecTransformer.UpdateJsonSpec(const ASource, AVersionStr,
-  ATargetName, ACopyright: string): string;
+  ATargetName, ACopyright, AAuthor: string): string;
 var
   LValue: TJSONValue;
   LObj: TJSONObject;
   LMetadataVal: TJSONValue;
-  LCopyrightObj: TJSONObject;
+  LTargetObj: TJSONObject;
+  LAuthorsArr: TJSONArray;
   LPair: TJSONPair;
 begin
   LValue := TJSONObject.ParseJSONValue(ASource);
@@ -1343,20 +1351,34 @@ begin
     else
       LObj.AddPair('version', AVersionStr);
 
-    if not ACopyright.IsEmpty then
+    if (not ACopyright.IsEmpty) or (not AAuthor.IsEmpty) then
     begin
-      // Update metadata.copyright when a metadata object exists; otherwise use top-level copyright.
+      // Update metadata.* when a metadata object exists; otherwise use top-level fields.
       LMetadataVal := LObj.GetValue('metadata');
       if Assigned(LMetadataVal) and (LMetadataVal is TJSONObject) then
-        LCopyrightObj := TJSONObject(LMetadataVal)
+        LTargetObj := TJSONObject(LMetadataVal)
       else
-        LCopyrightObj := LObj;
+        LTargetObj := LObj;
 
-      LPair := LCopyrightObj.Get('copyright');
-      if Assigned(LPair) then
-        LPair.JsonValue := TJSONString.Create(ACopyright)
-      else
-        LCopyrightObj.AddPair('copyright', ACopyright);
+      if not ACopyright.IsEmpty then
+      begin
+        LPair := LTargetObj.Get('copyright');
+        if Assigned(LPair) then
+          LPair.JsonValue := TJSONString.Create(ACopyright)
+        else
+          LTargetObj.AddPair('copyright', ACopyright);
+      end;
+
+      if not AAuthor.IsEmpty then
+      begin
+        LAuthorsArr := TJSONArray.Create;
+        LAuthorsArr.Add(AAuthor);
+        LPair := LTargetObj.Get('authors');
+        if Assigned(LPair) then
+          LPair.JsonValue := LAuthorsArr
+        else
+          LTargetObj.AddPair('authors', LAuthorsArr);
+      end;
     end;
 
     Result := LObj.Format(2) + sLineBreak;
@@ -1366,34 +1388,62 @@ begin
 end;
 
 function TDspecTransformer.UpdateYamlSpec(const ASource, AVersionStr,
-  ATargetName, ACopyright: string): string;
+  ATargetName, ACopyright, AAuthor: string): string;
 var
   LLines: TStringList;
+  LOutLines: TStringList;
   I: Integer;
   LTrimmed: string;
   LTrimmedLower: string;
   LInMetadata: Boolean;
+  LInAuthors: Boolean;
+  LAuthorsIndent: string;
+  LLineIndent: string;
   LUpdated: Boolean;
   LCopyrightUpdated: Boolean;
+  LAuthorsUpdated: Boolean;
   LVersionLineIdx: Integer;
   LVersionIndent: string;
   LLeadingSpaces: string;
   LColonPos: Integer;
 begin
   LLines := TStringList.Create;
+  LOutLines := TStringList.Create;
   try
     LLines.Text := ASource;
     LInMetadata := False;
+    LInAuthors := False;
+    LAuthorsIndent := '';
     LUpdated := False;
     LCopyrightUpdated := False;
+    LAuthorsUpdated := False;
     LVersionLineIdx := -1;
     LVersionIndent := '  ';
 
     for I := 0 to LLines.Count - 1 do
     begin
       LTrimmed := LLines[I].Trim;
+
+      // Skip existing YAML list items under metadata.authors when replacing with AAuthor.
+      if LInAuthors then
+      begin
+        if LTrimmed.IsEmpty or LTrimmed.StartsWith('#') then
+        begin
+          LOutLines.Add(LLines[I]);
+          Continue;
+        end;
+        LLineIndent := Copy(LLines[I], 1, Length(LLines[I]) - Length(LLines[I].TrimLeft));
+        if (Length(LLineIndent) > Length(LAuthorsIndent)) or
+          ((Length(LLineIndent) = Length(LAuthorsIndent)) and LTrimmed.StartsWith('-')) then
+          Continue;
+        LInAuthors := False;
+      end;
+
       if LTrimmed.IsEmpty or LTrimmed.StartsWith('#') then
+      begin
+        LOutLines.Add(LLines[I]);
         Continue;
+      end;
 
       LTrimmedLower := LTrimmed.ToLower;
 
@@ -1401,19 +1451,23 @@ begin
       if LLines[I][1] > #32 then
       begin
         LInMetadata := LTrimmedLower.StartsWith('metadata:');
+        LOutLines.Add(LLines[I]);
         Continue;
       end;
 
       if not LInMetadata then
+      begin
+        LOutLines.Add(LLines[I]);
         Continue;
+      end;
 
-      // Preserve original indentation and scan the full metadata: block so both version and copyright are handled.
+      // Preserve original indentation and scan the full metadata: block so version, authors, and copyright are handled.
       if LTrimmedLower.StartsWith('version:') then
       begin
         LColonPos := Pos(':', LLines[I]);
         LLeadingSpaces := Copy(LLines[I], 1, LColonPos);
-        LLines[I] := LLeadingSpaces + ' ' + AVersionStr;
-        LVersionLineIdx := I;
+        LOutLines.Add(LLeadingSpaces + ' ' + AVersionStr);
+        LVersionLineIdx := LOutLines.Count - 1;
         LVersionIndent := Copy(LLines[I], 1, Length(LLines[I]) - Length(LLines[I].TrimLeft));
         LUpdated := True;
       end
@@ -1421,9 +1475,19 @@ begin
       begin
         LColonPos := Pos(':', LLines[I]);
         LLeadingSpaces := Copy(LLines[I], 1, LColonPos);
-        LLines[I] := LLeadingSpaces + ' ' + FormatYamlScalar(ACopyright);
+        LOutLines.Add(LLeadingSpaces + ' ' + FormatYamlScalar(ACopyright));
         LCopyrightUpdated := True;
-      end;
+      end
+      else if (not AAuthor.IsEmpty) and LTrimmedLower.StartsWith('authors:') then
+      begin
+        LAuthorsIndent := Copy(LLines[I], 1, Length(LLines[I]) - Length(LLines[I].TrimLeft));
+        LOutLines.Add(LAuthorsIndent + 'authors:');
+        LOutLines.Add(LAuthorsIndent + '  - ' + FormatYamlScalar(AAuthor));
+        LAuthorsUpdated := True;
+        LInAuthors := True;
+      end
+      else
+        LOutLines.Add(LLines[I]);
     end;
 
     if not LUpdated then
@@ -1433,11 +1497,20 @@ begin
         ATargetName, '');
 
     if (not ACopyright.IsEmpty) and (not LCopyrightUpdated) then
-      LLines.Insert(LVersionLineIdx + 1,
+      LOutLines.Insert(LVersionLineIdx + 1,
         LVersionIndent + 'copyright: ' + FormatYamlScalar(ACopyright));
 
-    Result := LLines.Text;
+    if (not AAuthor.IsEmpty) and (not LAuthorsUpdated) then
+    begin
+      LOutLines.Insert(LVersionLineIdx + 1,
+        LVersionIndent + '  - ' + FormatYamlScalar(AAuthor));
+      LOutLines.Insert(LVersionLineIdx + 1,
+        LVersionIndent + 'authors:');
+    end;
+
+    Result := LOutLines.Text;
   finally
+    LOutLines.Free;
     LLines.Free;
   end;
 end;
@@ -1449,6 +1522,7 @@ var
   LContent: string;
   LVersionStr: string;
   LCopyright: string;
+  LAuthor: string;
 begin
   ValidateContext(AContext);
   LTemplatePath := ResolveTemplatePath(AContext);
@@ -1458,13 +1532,14 @@ begin
     AContext.MasterConfig.MaxFileSizeBytes);
   LVersionStr := AContext.VersionInfo.AsSemVerString;
   LCopyright := AContext.MasterConfig.ResolveCopyright(AContext.VersionInfo);
+  LAuthor := AContext.MasterConfig.Author.Trim;
 
   if LContent.TrimLeft.StartsWith('{') then
     LContent := UpdateJsonSpec(LContent, LVersionStr,
-      AContext.TargetConfig.Name, LCopyright)
+      AContext.TargetConfig.Name, LCopyright, LAuthor)
   else
     LContent := UpdateYamlSpec(LContent, LVersionStr,
-      AContext.TargetConfig.Name, LCopyright);
+      AContext.TargetConfig.Name, LCopyright, LAuthor);
 
   if (LContent <> '') and (not LContent.EndsWith(sLineBreak)) then
     LContent := LContent + sLineBreak;

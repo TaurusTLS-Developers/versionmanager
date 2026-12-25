@@ -384,6 +384,7 @@ begin
   LTplPath := TPath.Combine(FTempDir, 'Copyright_Vers.inc.template');
   LOutPath := TPath.Combine(TPath.Combine(FTempDir, 'out'), 'Copyright_Vers.inc');
   TFile.WriteAllText(LTplPath,
+    'RSAuthor = ''$(AUTHOR)'';' + sLineBreak +
     'RSCopyright = ''$(COPYRIGHT)'';' + sLineBreak,
     TEncoding.UTF8);
 
@@ -393,9 +394,11 @@ begin
   LWriter := TVersionIncludeWriter.Create(LTplPath);
   try
     LWriter.Write(LOutPath, LVersion,
-      'Copyright (c) $(YEAR) O''Reilly & $(PRODUCT) Developers.');
+      'Copyright (c) $(YEAR) $(AUTHOR) & $(PRODUCT) Developers.',
+      'O''Reilly');
     LActual := TFile.ReadAllText(LOutPath, TEncoding.UTF8);
     Assert.AreEqual(
+      'RSAuthor = ''O''''Reilly'';' + sLineBreak +
       'RSCopyright = ''Copyright (c) 2026 O''''Reilly & TaurusTLS Developers.'';' + sLineBreak,
       LActual);
   finally

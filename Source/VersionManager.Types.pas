@@ -254,6 +254,7 @@ type
     FVersionCompatFile: string;
     FVersionIncludeFile: string;
     FVersionIncludeTemplate: string;
+    FAuthor: string;
     FCopyright: string;
     FTemplatesDir: string;
     FTargetsConfigDir: string;
@@ -268,7 +269,7 @@ type
     function ResolveConfigDir(const ARelOrAbsPath: string): string;
     /// <summary>Resolves a config or template file relative to WorkspaceRoot, falling back to ConfigRoot and its parent directory.</summary>
     function ResolveConfigFile(const ARelOrAbsPath: string): string;
-    /// <summary>Expands $(YEAR) and $(PRODUCT) placeholders in Copyright using AVersion, returning empty when unset.</summary>
+    /// <summary>Expands $(YEAR), $(AUTHOR), and $(PRODUCT) placeholders in Copyright using AVersion, returning empty when unset.</summary>
     function ResolveCopyright(const AVersion: TVersionInfo): string;
     property WorkspaceRoot: string read FWorkspaceRoot write FWorkspaceRoot;
     /// <summary>Directory containing the loaded master INI file, used as fallback root for external configs and templates.</summary>
@@ -277,7 +278,9 @@ type
     property VersionCompatFile: string read FVersionCompatFile write FVersionCompatFile;
     property VersionIncludeFile: string read FVersionIncludeFile write FVersionIncludeFile;
     property VersionIncludeTemplate: string read FVersionIncludeTemplate write FVersionIncludeTemplate;
-    /// <summary>Optional copyright template supporting $(YEAR) and $(PRODUCT) placeholders.</summary>
+    /// <summary>Optional author/company name applied to $(AUTHOR), Delphi VerInfo_Keys CompanyName, .dspec authors, and Lazarus .lpk Author.</summary>
+    property Author: string read FAuthor write FAuthor;
+    /// <summary>Optional copyright template supporting $(YEAR), $(PRODUCT), and $(AUTHOR) placeholders.</summary>
     property Copyright: string read FCopyright write FCopyright;
     property TemplatesDir: string read FTemplatesDir write FTemplatesDir;
     property TargetsConfigDir: string read FTargetsConfigDir write FTargetsConfigDir;
@@ -833,6 +836,7 @@ begin
   LYear := IntToStr(YearOf(AVersion.LastChangeUtc));
   Result := StringReplace(Result, '$(YEAR)', LYear, [rfReplaceAll, rfIgnoreCase]);
   Result := StringReplace(Result, '$(PRODUCT)', AVersion.Product, [rfReplaceAll, rfIgnoreCase]);
+  Result := StringReplace(Result, '$(AUTHOR)', FAuthor, [rfReplaceAll, rfIgnoreCase]);
 end;
 
 { TResolvedTargetFiles }
