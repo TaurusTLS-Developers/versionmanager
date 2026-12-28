@@ -109,7 +109,7 @@ var
   LRaw: string;
 begin
   LPath := TPath.Combine(TPath.Combine(FTempDir, 'nested'), 'version.ini');
-  LOriginal := TVersionInfo.CreateUTC('TaurusTLS', 1, 2, 3, 456,
+  LOriginal := TVersionInfo.CreateUTC(1, 2, 3, 456,
     EncodeDateTime(2026, 12, 3, 18, 23, 43, 0));
 
   LStore := TVersionStore.Create(LPath);
@@ -118,10 +118,10 @@ begin
     Assert.IsTrue(TFile.Exists(LPath));
 
     LRaw := TFile.ReadAllText(LPath, TEncoding.UTF8);
+    Assert.IsFalse(LRaw.Contains('Product='));
     Assert.IsTrue(LRaw.Contains('LastChange=2026-12-03T18:23:43Z'));
 
     LLoaded := LStore.Load;
-    Assert.AreEqual('TaurusTLS', LLoaded.Product);
     Assert.AreEqual<Integer>(1, LLoaded.Major);
     Assert.AreEqual<Integer>(2, LLoaded.Minor);
     Assert.AreEqual<Integer>(3, LLoaded.Release);
@@ -278,14 +278,14 @@ var
   LContent: string;
 begin
   LPath := TPath.Combine(TPath.Combine(FTempDir, 'compat'), 'version.txt');
-  LV1 := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, 61,
+  LV1 := TVersionInfo.CreateUTC(1, 1, 0, 61,
     EncodeDateTime(2026, 12, 3, 18, 23, 43, 0));
-  LV2 := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, 62,
+  LV2 := TVersionInfo.CreateUTC(1, 1, 0, 62,
     EncodeDateTime(2026, 12, 18, 10, 0, 0, 0));
 
   LWriter := TVersionCompatWriter.Create(LPath);
   try
-    LWriter.Write(LV1);
+    LWriter.Write(LV1, 'TaurusTLS');
     Assert.IsTrue(TFile.Exists(LPath));
     Assert.IsTrue(IsFileReadOnly(LPath));
 
@@ -297,7 +297,7 @@ begin
       LContent);
 
     // Overwrite previously read-only file and confirm read-only is restored
-    LWriter.Write(LV2);
+    LWriter.Write(LV2, 'TaurusTLS');
     Assert.IsTrue(IsFileReadOnly(LPath));
 
     LContent := TFile.ReadAllText(LPath, TEncoding.UTF8);
@@ -340,13 +340,13 @@ begin
   LBinBytes := TBytes.Create(Ord('A'), 0, Ord('B'));
   TFile.WriteAllBytes(LBinTplPath, LBinBytes);
 
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 2, 3, 45,
+  LVersion := TVersionInfo.CreateUTC(1, 2, 3, 45,
     EncodeDateTime(2026, 12, 18, 9, 30, 15, 0));
 
   LWriter := TVersionIncludeWriter.Create(LTplPath);
   LBinWriter := TVersionIncludeWriter.Create(LBinTplPath);
   try
-    LWriter.Write(LOutPath, LVersion);
+    LWriter.Write(LOutPath, LVersion, 'TaurusTLS');
     Assert.IsTrue(TFile.Exists(LOutPath));
 
     LActual := TFile.ReadAllText(LOutPath, TEncoding.UTF8);
@@ -364,7 +364,7 @@ begin
     Assert.WillRaise(
       procedure
       begin
-        LBinWriter.Write(LOutPath, LVersion);
+        LBinWriter.Write(LOutPath, LVersion, 'TaurusTLS');
       end,
       EVersionFormatError);
   finally
@@ -388,12 +388,12 @@ begin
     'RSCopyright = ''$(COPYRIGHT)'';' + sLineBreak,
     TEncoding.UTF8);
 
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 2, 3, 45,
+  LVersion := TVersionInfo.CreateUTC(1, 2, 3, 45,
     EncodeDateTime(2026, 12, 18, 9, 30, 15, 0));
 
   LWriter := TVersionIncludeWriter.Create(LTplPath);
   try
-    LWriter.Write(LOutPath, LVersion,
+    LWriter.Write(LOutPath, LVersion, 'TaurusTLS',
       'Copyright (c) $(YEAR) $(AUTHOR) & $(PRODUCT) Developers.',
       'O''Reilly');
     LActual := TFile.ReadAllText(LOutPath, TEncoding.UTF8);

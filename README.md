@@ -126,6 +126,7 @@ VersionIncludeFile=Source/Product_Vers.inc
 VersionIncludeTemplate=templates/Product_Vers.inc.template
 TemplatesDir=templates
 TargetsConfigDir=config/targets
+Product=TaurusTLS
 Author=TaurusTLS Developers
 Copyright=Copyright (c) $(YEAR) $(AUTHOR).  All Rights Reserved.
 
@@ -133,7 +134,7 @@ Copyright=Copyright (c) $(YEAR) $(AUTHOR).  All Rights Reserved.
 ExcludedDirs=.git;.svn;__history;__recovery;Temp;backup;lib;bin;DCU;dcu
 ```
 
-`VersionIncludeFile` and `VersionIncludeTemplate` must be configured together (or both omitted). `Author` is optional, rejects `;`, and updates `.inc` (`$(AUTHOR)`), `Copyright` (`$(AUTHOR)`), `.dproj` (`CompanyName`), `.dspec` (`metadata.authors`), and Lazarus `.lpk` (`<Author>`). `Copyright` is optional, supports `$(YEAR)`, `$(PRODUCT)`, and `$(AUTHOR)`, rejects `;`, and updates `.inc` (`$(COPYRIGHT)`), `.dproj` (`LegalCopyright`), and `.dspec` (`metadata.copyright`).
+`Product` is mandatory, rejects `;`, and is applied to `version.txt`, `.inc` (`$(PRODUCT)`), and `Copyright` (`$(PRODUCT)`). `VersionIncludeFile` and `VersionIncludeTemplate` must be configured together (or both omitted). `Author` is optional, rejects `;`, and updates `.inc` (`$(AUTHOR)`), `Copyright` (`$(AUTHOR)`), `.dproj` (`CompanyName`), `.dspec` (`metadata.authors`), and Lazarus `.lpk` (`<Author>`). `Copyright` is optional, supports `$(YEAR)`, `$(PRODUCT)`, and `$(AUTHOR)`, rejects `;`, and updates `.inc` (`$(COPYRIGHT)`), `.dproj` (`LegalCopyright`), and `.dspec` (`metadata.copyright`).
 
 ### Master Version Source (`version.ini`) & Compatibility Output (`version.txt`)
 
@@ -144,7 +145,6 @@ ExcludedDirs=.git;.svn;__history;__recovery;Temp;backup;lib;bin;DCU;dcu
 
 ```ini
 [Version]
-Product=TaurusTLS
 Major=1
 Minor=1
 Release=0
