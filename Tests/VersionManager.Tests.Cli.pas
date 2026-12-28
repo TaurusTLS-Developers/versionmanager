@@ -458,12 +458,12 @@ begin
 
     WriteFixture('versionmanager.ini',
       '[Repository]' + sLineBreak +
+      'Product=Demo' + sLineBreak +
       'VersionFile=version.ini' + sLineBreak +
       'TemplatesDir=templates' + sLineBreak +
       'TargetsConfigDir=targets' + sLineBreak);
     WriteFixture('version.ini',
       '[Version]' + sLineBreak +
-      'Product=Demo' + sLineBreak +
       'Major=1' + sLineBreak +
       'Minor=0' + sLineBreak +
       'Release=0' + sLineBreak +

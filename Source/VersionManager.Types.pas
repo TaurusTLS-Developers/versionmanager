@@ -125,17 +125,16 @@ type
   private
     class function ResolveUtcTimestamp(ALastChangeUtc: TDateTime): TDateTime; static;
   public
-    Product: string;
     Major: Word;
     Minor: Word;
     Release: Word;
     Build: Word;
     LastChangeUtc: TDateTime;
     /// <summary>Constructs TVersionInfo, converting ALastChangeLocal from local timezone to UTC when &gt; 0.</summary>
-    constructor Create(const AProduct: string; AMajor, AMinor, ARelease, ABuild: Word;
+    constructor Create(AMajor, AMinor, ARelease, ABuild: Word;
       ALastChangeLocal: TDateTime = 0);
     /// <summary>Constructs TVersionInfo using an already-UTC ALastChangeUtc timestamp (or current UTC when &lt;= 0).</summary>
-    class function CreateUTC(const AProduct: string; AMajor, AMinor, ARelease, ABuild: Word;
+    class function CreateUTC(AMajor, AMinor, ARelease, ABuild: Word;
       ALastChangeUtc: TDateTime = 0): TVersionInfo; static;
     /// <summary>Returns a copy with Major, Minor, and Release updated (non-lowering) and Build bumped monotonically.</summary>
     function SetVersion(AMajor, AMinor, ARelease: Word; ALastChangeUtc: TDateTime = 0): TVersionInfo;
@@ -152,7 +151,7 @@ type
     /// <summary>Returns the 3-part SemVer version string (Major.Minor.SemVerPatch) used by .dspec packages.</summary>
     function AsSemVerString: string;
     /// <summary>Returns the product-prefixed version line (Product: Major.Minor.Release.Build).</summary>
-    function AsProductLine: string;
+    function AsProductLine(const AProduct: string): string;
     /// <summary>Formats a UTC TDateTime as ISO-8601 (YYYY-MM-DDTHH:NN:SSZ) independent of locale settings.</summary>
     class function FormatUtcIso8601(AUtcDateTime: TDateTime): string; static;
   end;
@@ -254,6 +253,7 @@ type
     FVersionCompatFile: string;
     FVersionIncludeFile: string;
     FVersionIncludeTemplate: string;
+    FProduct: string;
     FAuthor: string;
     FCopyright: string;
     FTemplatesDir: string;
@@ -278,6 +278,8 @@ type
     property VersionCompatFile: string read FVersionCompatFile write FVersionCompatFile;
     property VersionIncludeFile: string read FVersionIncludeFile write FVersionIncludeFile;
     property VersionIncludeTemplate: string read FVersionIncludeTemplate write FVersionIncludeTemplate;
+    /// <summary>Mandatory product name applied to version.txt, $(PRODUCT) placeholders in version includes, and Copyright.</summary>
+    property Product: string read FProduct write FProduct;
     /// <summary>Optional author/company name applied to $(AUTHOR), Delphi VerInfo_Keys CompanyName, .dspec authors, and Lazarus .lpk Author.</summary>
     property Author: string read FAuthor write FAuthor;
     /// <summary>Optional copyright template supporting $(YEAR), $(PRODUCT), and $(AUTHOR) placeholders.</summary>
@@ -553,20 +555,19 @@ begin
     Result := ALastChangeUtc;
 end;
 
-constructor TVersionInfo.Create(const AProduct: string; AMajor, AMinor, ARelease, ABuild: Word;
+constructor TVersionInfo.Create(AMajor, AMinor, ARelease, ABuild: Word;
   ALastChangeLocal: TDateTime);
 begin
   if ALastChangeLocal <= 0 then
     ALastChangeLocal := TTimeZone.Local.ToUniversalTime(Now)
   else
     ALastChangeLocal := TTimeZone.Local.ToUniversalTime(ALastChangeLocal);
-  Self := CreateUTC(AProduct, AMajor, AMinor, ARelease, ABuild, ALastChangeLocal);
+  Self := CreateUTC(AMajor, AMinor, ARelease, ABuild, ALastChangeLocal);
 end;
 
-class function TVersionInfo.CreateUTC(const AProduct: string; AMajor, AMinor, ARelease,
+class function TVersionInfo.CreateUTC(AMajor, AMinor, ARelease,
   ABuild: Word; ALastChangeUtc: TDateTime): TVersionInfo;
 begin
-  Result.Product := AProduct;
   Result.Major := AMajor;
   Result.Minor := AMinor;
   Result.Release := ARelease;
@@ -657,10 +658,10 @@ begin
   Result := Format('%u.%u.%u', [Major, Minor, SemVerPatch]);
 end;
 
-function TVersionInfo.AsProductLine: string;
+function TVersionInfo.AsProductLine(const AProduct: string): string;
 begin
-  if Product <> '' then
-    Result := Format('%s: %s', [Product, AsDotString])
+  if AProduct <> '' then
+    Result := Format('%s: %s', [AProduct, AsDotString])
   else
     Result := AsDotString;
 end;
@@ -835,7 +836,7 @@ begin
 
   LYear := IntToStr(YearOf(AVersion.LastChangeUtc));
   Result := StringReplace(Result, '$(YEAR)', LYear, [rfReplaceAll, rfIgnoreCase]);
-  Result := StringReplace(Result, '$(PRODUCT)', AVersion.Product, [rfReplaceAll, rfIgnoreCase]);
+  Result := StringReplace(Result, '$(PRODUCT)', FProduct, [rfReplaceAll, rfIgnoreCase]);
   Result := StringReplace(Result, '$(AUTHOR)', FAuthor, [rfReplaceAll, rfIgnoreCase]);
 end;
 

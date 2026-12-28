@@ -124,7 +124,7 @@ begin
   LTransformer := TMockXmlTransformer.Create(tkDproj);
   try
     LMaster.WorkspaceRoot := FTempDir;
-    LVersion := TVersionInfo.CreateUTC('Sample', 1, 0, 0, 1, 1.0);
+    LVersion := TVersionInfo.CreateUTC(1, 0, 0, 1, 1.0);
 
     LTarget.Name := 'Pkg_Delphi';
     LTarget.Kind := tkDproj;
@@ -188,7 +188,7 @@ begin
     LTarget.Kind := tkDproj;
     LTarget.TemplatePath := 'template.dproj';
     LTarget.OutputPath := 'out/generated.dproj';
-    LVersion := TVersionInfo.CreateUTC('Demo', 2, 3, 4, 5, 1.0);
+    LVersion := TVersionInfo.CreateUTC(2, 3, 4, 5, 1.0);
 
     // DryRun invokes TransformDocument without writing the output file.
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, True);
@@ -249,7 +249,7 @@ begin
     LTarget.Name := 'NoTpl';
     LTarget.Kind := tkDproj;
     LTarget.OutputPath := 'out.dproj';
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 0, 1.0);
+    LVersion := TVersionInfo.CreateUTC(1, 0, 0, 0, 1.0);
 
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try

@@ -76,6 +76,7 @@ begin
   LConfigPath := TPath.Combine(FTempDir, 'versionmanager.ini');
   TFile.WriteAllText(LConfigPath,
     '[Repository]' + sLineBreak +
+    'Product=SampleProduct' + sLineBreak +
     'VersionFile=meta/version.ini' + sLineBreak +
     'VersionCompatFile=version.txt' + sLineBreak +
     'VersionIncludeFile=My Source/Product_Vers.inc' + sLineBreak +
@@ -498,6 +499,7 @@ begin
     LFile := TPath.Combine(FTempDir, 'master_include_file_only.ini');
     TFile.WriteAllText(LFile,
       '[Repository]' + sLineBreak +
+      'Product=SampleProduct' + sLineBreak +
       'VersionFile=version.ini' + sLineBreak +
       'VersionIncludeFile=Source/Ver.inc' + sLineBreak,
       TEncoding.UTF8);
@@ -514,6 +516,7 @@ begin
     LFile := TPath.Combine(FTempDir, 'master_include_template_only.ini');
     TFile.WriteAllText(LFile,
       '[Repository]' + sLineBreak +
+      'Product=SampleProduct' + sLineBreak +
       'VersionFile=version.ini' + sLineBreak +
       'VersionIncludeTemplate=templates/Ver.inc.template' + sLineBreak,
       TEncoding.UTF8);
@@ -540,16 +543,18 @@ var
 begin
   LRepo := TConfigRepository.Create;
   try
-    LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 2, 0, 5,
+    LVersion := TVersionInfo.CreateUTC(1, 2, 0, 5,
       EncodeDate(2026, 5, 1));
 
     LFile := TPath.Combine(FTempDir, 'master_no_copyright.ini');
     TFile.WriteAllText(LFile,
       '[Repository]' + sLineBreak +
+      'Product=TaurusTLS' + sLineBreak +
       'VersionFile=version.ini' + sLineBreak,
       TEncoding.UTF8);
     LMaster := LRepo.LoadMasterConfig(LFile);
     try
+      Assert.AreEqual('TaurusTLS', LMaster.Product);
       Assert.AreEqual('', LMaster.Author);
       Assert.AreEqual('', LMaster.Copyright);
       Assert.AreEqual('', LMaster.ResolveCopyright(LVersion));
@@ -560,6 +565,7 @@ begin
     LFile := TPath.Combine(FTempDir, 'master_copyright.ini');
     TFile.WriteAllText(LFile,
       '[Repository]' + sLineBreak +
+      'Product=TaurusTLS' + sLineBreak +
       'VersionFile=version.ini' + sLineBreak +
       'Author=Acme Developers' + sLineBreak +
       'Copyright=Copyright (c) $(YEAR) $(AUTHOR) ($(PRODUCT)). All Rights Reserved.' + sLineBreak,
@@ -577,9 +583,41 @@ begin
       LMaster.Free;
     end;
 
+    LFile := TPath.Combine(FTempDir, 'master_missing_product.ini');
+    TFile.WriteAllText(LFile,
+      '[Repository]' + sLineBreak +
+      'VersionFile=version.ini' + sLineBreak,
+      TEncoding.UTF8);
+    Assert.WillRaise(
+      procedure
+      var
+        LInvalid: TMasterConfig;
+      begin
+        LInvalid := LRepo.LoadMasterConfig(LFile);
+        LInvalid.Free;
+      end,
+      EConfigError);
+
+    LFile := TPath.Combine(FTempDir, 'master_product_semicolon.ini');
+    TFile.WriteAllText(LFile,
+      '[Repository]' + sLineBreak +
+      'Product=Acme;Suite' + sLineBreak +
+      'VersionFile=version.ini' + sLineBreak,
+      TEncoding.UTF8);
+    Assert.WillRaise(
+      procedure
+      var
+        LInvalid: TMasterConfig;
+      begin
+        LInvalid := LRepo.LoadMasterConfig(LFile);
+        LInvalid.Free;
+      end,
+      EConfigError);
+
     LFile := TPath.Combine(FTempDir, 'master_author_semicolon.ini');
     TFile.WriteAllText(LFile,
       '[Repository]' + sLineBreak +
+      'Product=TaurusTLS' + sLineBreak +
       'VersionFile=version.ini' + sLineBreak +
       'Author=Acme; Inc.' + sLineBreak,
       TEncoding.UTF8);
@@ -596,6 +634,7 @@ begin
     LFile := TPath.Combine(FTempDir, 'master_copyright_missing_author.ini');
     TFile.WriteAllText(LFile,
       '[Repository]' + sLineBreak +
+      'Product=TaurusTLS' + sLineBreak +
       'VersionFile=version.ini' + sLineBreak +
       'Copyright=Copyright (c) $(YEAR) $(AUTHOR). All Rights Reserved.' + sLineBreak,
       TEncoding.UTF8);
@@ -612,6 +651,7 @@ begin
     LFile := TPath.Combine(FTempDir, 'master_copyright_semicolon.ini');
     TFile.WriteAllText(LFile,
       '[Repository]' + sLineBreak +
+      'Product=TaurusTLS' + sLineBreak +
       'VersionFile=version.ini' + sLineBreak +
       'Copyright=Copyright (c) 2026 Acme; Inc.' + sLineBreak,
       TEncoding.UTF8);

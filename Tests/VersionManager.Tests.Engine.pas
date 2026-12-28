@@ -82,6 +82,7 @@ procedure TVersionManagerEngineTests.CreateStandardWorkspace;
 begin
   WriteFixture('versionmanager.ini',
     '[Repository]' + sLineBreak +
+    'Product=Demo' + sLineBreak +
     'VersionFile=version.ini' + sLineBreak +
     'VersionCompatFile=version.txt' + sLineBreak +
     'VersionIncludeFile=Source/Demo_Vers.inc' + sLineBreak +
@@ -91,7 +92,6 @@ begin
 
   WriteFixture('version.ini',
     '[Version]' + sLineBreak +
-    'Product=Demo' + sLineBreak +
     'Major=1' + sLineBreak +
     'Minor=2' + sLineBreak +
     'Release=3' + sLineBreak +
@@ -398,7 +398,7 @@ begin
 
     // Malformed version.ini -> ExitCodeVersionError (4)
     CreateStandardWorkspace;
-    WriteFixture('version.ini', '[Version]' + sLineBreak + 'Product=Demo' + sLineBreak + 'Major=abc' + sLineBreak);
+    WriteFixture('version.ini', '[Version]' + sLineBreak + 'Major=abc' + sLineBreak);
     LRequest.ConfigPath := 'versionmanager.ini';
     LResult := LEngine.Execute(LRequest);
     try
@@ -636,7 +636,6 @@ begin
 
   WriteFixture('Workspace/version.ini',
     '[Version]' + sLineBreak +
-    'Product=ExtDemo' + sLineBreak +
     'Major=2' + sLineBreak +
     'Minor=1' + sLineBreak +
     'Release=0' + sLineBreak +
@@ -648,6 +647,7 @@ begin
 
   WriteFixture('ExternalRepo/config/versionmanager.ini',
     '[Repository]' + sLineBreak +
+    'Product=ExtDemo' + sLineBreak +
     'VersionFile=version.ini' + sLineBreak +
     'TemplatesDir=templates' + sLineBreak +
     'TargetsConfigDir=config/targets' + sLineBreak);

@@ -45,7 +45,7 @@ type
     /// <summary>Creates a writer targeting AFilePath.</summary>
     constructor Create(const AFilePath: string);
     /// <summary>Writes header comment, product version line, and UTC ISO-8601 timestamp, marking FilePath read-only.</summary>
-    procedure Write(const AVersion: TVersionInfo);
+    procedure Write(const AVersion: TVersionInfo; const AProduct: string);
     /// <summary>Normalized path to the generated compatibility version.txt file.</summary>
     property FilePath: string read FFilePath;
   end;
@@ -61,7 +61,8 @@ type
       AMaxFileSizeBytes: Int64 = DefaultMaxTextFileBytes);
     /// <summary>Validates template size/content and expands version placeholders into UTF-8 (no BOM) AOutputPath.</summary>
     procedure Write(const AOutputPath: string; const AVersion: TVersionInfo;
-      const ACopyright: string = ''; const AAuthor: string = '');
+      const AProduct: string; const ACopyright: string = '';
+      const AAuthor: string = '');
     /// <summary>Normalized path to the source include template file.</summary>
     property TemplatePath: string read FTemplatePath;
     /// <summary>Maximum template file size in bytes allowed when reading TemplatePath.</summary>
@@ -80,8 +81,8 @@ const
 function SanitizeProduct(const AProduct, AFilePath: string): string;
 begin
   try
-    Result := TSanitizer.SanitizeText(AProduct, 'Version Product', AFilePath,
-      CVersionSection, 'Product', False);
+    Result := TSanitizer.SanitizeText(AProduct, 'Product', AFilePath,
+      'Repository', 'Product', False);
   except
     on E: EConfigError do
       raise EVersionFormatError.Create(E.Message, AFilePath);
@@ -177,7 +178,6 @@ end;
 function TVersionStore.Load: TVersionInfo;
 var
   LIni: TMemIniFile;
-  LProduct: string;
   LMajor: Word;
   LMinor: Word;
   LRelease: Word;
@@ -194,9 +194,6 @@ begin
           [CVersionSection, FFilePath]),
         FFilePath);
 
-    LProduct := SanitizeVersionField(
-      LIni.ReadString(CVersionSection, 'Product', ''),
-      'Version Product', 'Product');
     LMajor := ParseWordStrict(
       LIni.ReadString(CVersionSection, 'Major', ''), 'Major');
     LMinor := ParseWordStrict(
@@ -208,7 +205,7 @@ begin
     LLastChange := ParseUtcIso8601(
       LIni.ReadString(CVersionSection, 'LastChange', ''));
 
-    Result := TVersionInfo.CreateUTC(LProduct, LMajor, LMinor, LRelease, LBuild,
+    Result := TVersionInfo.CreateUTC(LMajor, LMinor, LRelease, LBuild,
       LLastChange);
   finally
     LIni.Free;
@@ -217,18 +214,15 @@ end;
 
 procedure TVersionStore.Save(const AVersion: TVersionInfo);
 var
-  LProduct: string;
   LUtf8NoBom: TEncoding;
   LIni: TMemIniFile;
 begin
-  LProduct := SanitizeVersionField(AVersion.Product, 'Version Product', 'Product');
   TPathHelper.EnsureParentDirectory(FFilePath);
 
   LUtf8NoBom := TUTF8Encoding.Create(False);
   try
     LIni := TMemIniFile.Create(FFilePath, LUtf8NoBom);
     try
-      LIni.WriteString(CVersionSection, 'Product', LProduct);
       LIni.WriteInteger(CVersionSection, 'Major', AVersion.Major);
       LIni.WriteInteger(CVersionSection, 'Minor', AVersion.Minor);
       LIni.WriteInteger(CVersionSection, 'Release', AVersion.Release);
@@ -274,12 +268,13 @@ begin
 end;
 {$WARN SYMBOL_PLATFORM ON}
 
-procedure TVersionCompatWriter.Write(const AVersion: TVersionInfo);
+procedure TVersionCompatWriter.Write(const AVersion: TVersionInfo;
+  const AProduct: string);
 var
   LProduct: string;
   LContent: string;
 begin
-  LProduct := SanitizeProduct(AVersion.Product, FFilePath);
+  LProduct := SanitizeProduct(AProduct, FFilePath);
 
   // Clear read-only before overwriting a previously generated compatibility file.
   if TFile.Exists(FFilePath) then
@@ -306,7 +301,7 @@ begin
 end;
 
 procedure TVersionIncludeWriter.Write(const AOutputPath: string;
-  const AVersion: TVersionInfo; const ACopyright, AAuthor: string);
+  const AVersion: TVersionInfo; const AProduct, ACopyright, AAuthor: string);
 var
   LNormalizedOut: string;
   LProduct: string;
@@ -319,7 +314,7 @@ begin
   LNormalizedOut := TPathHelper.NormalizeHostPath(AOutputPath, AOutputPath);
   TSanitizer.ValidateFileSize(FTemplatePath, FMaxFileSizeBytes);
 
-  LProduct := SanitizeProduct(AVersion.Product, LNormalizedOut);
+  LProduct := SanitizeProduct(AProduct, LNormalizedOut).Replace('''', '''''');
   LAuthor := '';
   if not AAuthor.Trim.IsEmpty then
   begin

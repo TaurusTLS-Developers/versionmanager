@@ -307,6 +307,12 @@ begin
       Result.VersionIncludeTemplate := TPathHelper.NormalizeHostPath(
         ReadSanitizedString(LIni, LNormalizedPath, 'Repository', 'VersionIncludeTemplate', ''),
         LNormalizedPath, 'Repository', 'VersionIncludeTemplate');
+      Result.Product := ReadSanitizedString(LIni, LNormalizedPath, 'Repository', 'Product', '', True);
+      // Reject ';' because Product may be embedded into Delphi VerInfo_Keys via Copyright.
+      if Pos(';', Result.Product) > 0 then
+        raise EConfigError.Create(
+          'Product cannot contain ";" because Delphi VerInfo_Keys uses ";" as a delimiter',
+          LNormalizedPath, 'Repository', 'Product');
       Result.Author := ReadSanitizedString(LIni, LNormalizedPath, 'Repository', 'Author', '');
       // Reject ';' because Delphi VerInfo_Keys uses semicolons as key=value delimiters.
       if Pos(';', Result.Author) > 0 then

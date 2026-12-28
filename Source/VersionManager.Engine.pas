@@ -427,7 +427,7 @@ begin
       AMaster.VersionCompatFile);
     LCompatWriter := TVersionCompatWriter.Create(LCompatPath);
     try
-      LCompatWriter.Write(AVersion);
+      LCompatWriter.Write(AVersion, AMaster.Product);
       AResult.UpdatedFiles.Add(LCompatPath);
       LogInfo('Updated version compat file: %s', [LCompatPath]);
     finally
@@ -444,7 +444,7 @@ begin
     LIncludeWriter := TVersionIncludeWriter.Create(LTemplatePath,
       AMaster.MaxFileSizeBytes);
     try
-      LIncludeWriter.Write(LIncludePath, AVersion,
+      LIncludeWriter.Write(LIncludePath, AVersion, AMaster.Product,
         AMaster.ResolveCopyright(AVersion), AMaster.Author);
       AResult.UpdatedFiles.Add(LIncludePath);
       LogInfo('Updated version include file: %s', [LIncludePath]);

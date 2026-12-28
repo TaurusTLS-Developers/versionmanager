@@ -171,7 +171,7 @@ begin
     LUnit2.SourcePath := 'Source/MainForm.pas';
     LUnit2.FormName := 'frmMain';
 
-    LVersion := TVersionInfo.CreateUTC('Acme', 2, 4, 7, 99, 1.0);
+    LVersion := TVersionInfo.CreateUTC(2, 4, 7, 99, 1.0);
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
       LTransformer.Transform(LContext);
@@ -255,7 +255,7 @@ begin
     LTarget.TemplatePath := 'templates/All.groupproj';
     LTarget.OutputPath := 'Packages/All.groupproj';
     LOutputPath := TPath.Combine(FTempDir, TPath.Combine('Packages', 'All.groupproj'));
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1, 1.0);
+    LVersion := TVersionInfo.CreateUTC(1, 0, 0, 1, 1.0);
 
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, True);
     try
@@ -331,7 +331,7 @@ begin
     LUnit2.FormName := 'dlgMain';
 
     LFiles.Resources.Add('Source/Design/Icons.dcr');
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 2, 3, 4, 1.0);
+    LVersion := TVersionInfo.CreateUTC(1, 2, 3, 4, 1.0);
 
     // Insert contains before end. when missing
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
@@ -397,7 +397,7 @@ begin
     LTarget.Kind := tkDspec;
     LTarget.TemplatePath := 'templates/pkg.dspec';
     LTarget.OutputPath := 'pkg.dspec';
-    LVersion := TVersionInfo.CreateUTC('Demo', 3, 2, 1, 88, 1.0);
+    LVersion := TVersionInfo.CreateUTC(3, 2, 1, 88, 1.0);
 
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
@@ -495,7 +495,7 @@ begin
     LCond.SearchPaths.Add('$(INDY)');
     LTarget.CompilerConditions.Add(LCond);
 
-    LVersion := TVersionInfo.CreateUTC('Demo', 2, 0, 1, 9);
+    LVersion := TVersionInfo.CreateUTC(2, 0, 1, 9);
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
       LTransformer.Transform(LContext);
@@ -565,7 +565,7 @@ begin
     LTarget.Dependencies.Add('IndySystem370.dcp');
     LTarget.Dependencies.Add('IndyCore370');
 
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+    LVersion := TVersionInfo.CreateUTC(1, 0, 0, 1);
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
       LTransformer.Transform(LContext);
@@ -641,7 +641,7 @@ begin
     LGroup.GroupMembers.Add(LMemberDT);
     LCatalog.Add(LGroup.Name, LGroup);
 
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+    LVersion := TVersionInfo.CreateUTC(1, 0, 0, 1);
     LContext := TTransformContext.Create(LMaster, LGroup, LVersion, LFiles,
       False, LCatalog);
     try
@@ -709,7 +709,7 @@ begin
     LTarget.Kind := tkDproj;
     LTarget.TemplatePath := 'templates/Pkg.dproj';
     LTarget.OutputPath := 'Packages/Pkg.dproj';
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+    LVersion := TVersionInfo.CreateUTC(1, 0, 0, 1);
 
     // 1. Omitted -> <DllSuffix> removed
     LTarget.LibSuffix := '';
@@ -780,7 +780,7 @@ begin
     LTarget.Kind := tkDproj;
     LTarget.TemplatePath := 'templates/Pkg.dproj';
     LTarget.OutputPath := 'Packages/Pkg.dproj';
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+    LVersion := TVersionInfo.CreateUTC(1, 0, 0, 1);
 
     // 1. Omitted -> {$LIBSUFFIX ...} removed
     LTarget.LibSuffix := '';
@@ -861,7 +861,8 @@ begin
     LTarget.PackageType := ptApplication;
     LTarget.TemplatePath := 'templates/PkgCopyright.dproj';
     LTarget.OutputPath := 'Packages/PkgCopyright.dproj';
-    LVersion := TVersionInfo.CreateUTC('TaurusTLS', 2, 1, 0, 7,
+    LMaster.Product := 'TaurusTLS';
+    LVersion := TVersionInfo.CreateUTC(2, 1, 0, 7,
       EncodeDate(2026, 3, 15));
 
     // Unset Author and Copyright preserve template CompanyName and LegalCopyright values.
@@ -940,7 +941,8 @@ begin
     LTarget.Kind := tkDspec;
     LTarget.Toolchain := tcDelphi;
     LTarget.OutputPath := 'pkg.dspec';
-    LVersion := TVersionInfo.CreateUTC('TaurusTLS', 3, 2, 1, 88,
+    LMaster.Product := 'TaurusTLS';
+    LVersion := TVersionInfo.CreateUTC(3, 2, 1, 88,
       EncodeDate(2026, 6, 1));
 
     // Update existing YAML metadata.authors and metadata.copyright.
@@ -1068,7 +1070,7 @@ begin
     LTarget.PackageType := ptRunTime;
     LTarget.TemplatePath := 'templates/OnlyDproj.dproj';
     LTarget.OutputPath := 'Packages/OnlyDproj.dproj';
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 1);
+    LVersion := TVersionInfo.CreateUTC(1, 0, 0, 1);
 
     // RunTime package without paired .dpk template fails before writing .dproj.
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);

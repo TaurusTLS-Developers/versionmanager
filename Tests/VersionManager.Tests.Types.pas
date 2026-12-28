@@ -143,10 +143,10 @@ var
 begin
   LLocalTime := EncodeDateTime(2026, 12, 17, 10, 30, 0, 0);
   LExpectedUtc := TTimeZone.Local.ToUniversalTime(LLocalTime);
-  LVersion := TVersionInfo.Create('TaurusTLS', 1, 2, 3, 61, LLocalTime);
+  LVersion := TVersionInfo.Create(1, 2, 3, 61, LLocalTime);
 
   Assert.AreEqual('1.2.3.61', LVersion.AsDotString);
-  Assert.AreEqual('TaurusTLS: 1.2.3.61', LVersion.AsProductLine);
+  Assert.AreEqual('TaurusTLS: 1.2.3.61', LVersion.AsProductLine('TaurusTLS'));
   Assert.IsTrue(Abs(LVersion.LastChangeUtc - LExpectedUtc) < 1e-8,
     'Create should convert local timestamp to UTC');
 end;
@@ -157,7 +157,7 @@ var
   LVersion: TVersionInfo;
 begin
   LFixedUtc := EncodeDateTime(2026, 12, 3, 18, 23, 43, 0);
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, 61, LFixedUtc);
+  LVersion := TVersionInfo.CreateUTC(1, 1, 0, 61, LFixedUtc);
 
   Assert.IsTrue(Abs(LVersion.LastChangeUtc - LFixedUtc) < 1e-8,
     'CreateUTC should preserve explicit UTC timestamp verbatim');
@@ -167,8 +167,8 @@ procedure TVersionManagerTypesTests.VersionInfo_CreateUTC_DefaultsTimestampWhenZ
 var
   LVersion: TVersionInfo;
 begin
-  LVersion := TVersionInfo.CreateUTC('', 2, 0, 1, 0);
-  Assert.AreEqual('2.0.1.0', LVersion.AsProductLine);
+  LVersion := TVersionInfo.CreateUTC(2, 0, 1, 0);
+  Assert.AreEqual('2.0.1.0', LVersion.AsProductLine(''));
   Assert.IsTrue(LVersion.LastChangeUtc > 0, 'CreateUTC should default LastChangeUtc > 0');
 end;
 
@@ -177,12 +177,12 @@ var
   LNamed: TVersionInfo;
   LUnnamed: TVersionInfo;
 begin
-  LNamed := TVersionInfo.CreateUTC('Sample', 3, 4, 5, 6, 1.0);
-  LUnnamed := TVersionInfo.CreateUTC('', 3, 4, 5, 6, 1.0);
+  LNamed := TVersionInfo.CreateUTC(3, 4, 5, 6, 1.0);
+  LUnnamed := TVersionInfo.CreateUTC(3, 4, 5, 6, 1.0);
 
   Assert.AreEqual('3.4.5.6', LNamed.AsDotString);
-  Assert.AreEqual('Sample: 3.4.5.6', LNamed.AsProductLine);
-  Assert.AreEqual('3.4.5.6', LUnnamed.AsProductLine);
+  Assert.AreEqual('Sample: 3.4.5.6', LNamed.AsProductLine('Sample'));
+  Assert.AreEqual('3.4.5.6', LUnnamed.AsProductLine(''));
   Assert.AreEqual('2026-12-03T18:23:43Z',
     TVersionInfo.FormatUtcIso8601(EncodeDateTime(2026, 12, 3, 18, 23, 43, 0)));
 end;
@@ -194,11 +194,10 @@ var
   LUpdated: TVersionInfo;
 begin
   LFixedUtc := EncodeDateTime(2026, 12, 3, 18, 23, 43, 0);
-  LInitial := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, 61, LFixedUtc);
+  LInitial := TVersionInfo.CreateUTC(1, 1, 0, 61, LFixedUtc);
   LUpdated := LInitial.SetVersion(3, 4, 5, LFixedUtc);
 
   Assert.AreEqual('3.4.5.62', LUpdated.AsDotString);
-  Assert.AreEqual('TaurusTLS', LUpdated.Product);
   Assert.IsTrue(Abs(LUpdated.LastChangeUtc - LFixedUtc) < 1e-8);
 end;
 
@@ -208,7 +207,7 @@ var
   LVersion: TVersionInfo;
 begin
   LFixedUtc := EncodeDateTime(2026, 12, 3, 18, 23, 43, 0);
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 4, 2, 10, LFixedUtc);
+  LVersion := TVersionInfo.CreateUTC(1, 4, 2, 10, LFixedUtc);
 
   LVersion := LVersion.SetVersionMajor(2, LFixedUtc);
   Assert.AreEqual('2.0.2.11', LVersion.AsDotString);
@@ -227,7 +226,7 @@ var
   LUpdated: TVersionInfo;
 begin
   LFixedUtc := EncodeDateTime(2026, 12, 3, 18, 23, 43, 0);
-  LInitial := TVersionInfo.CreateUTC('TaurusTLS', 2, 1, 5, 20, LFixedUtc);
+  LInitial := TVersionInfo.CreateUTC(2, 1, 5, 20, LFixedUtc);
   LUpdated := LInitial.SetVersionMinor(7, LFixedUtc);
 
   Assert.AreEqual('2.7.5.21', LUpdated.AsDotString);
@@ -239,7 +238,7 @@ var
   LVersion: TVersionInfo;
 begin
   LFixedUtc := EncodeDateTime(2026, 12, 3, 18, 23, 43, 0);
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 4, 7, 5, 65, LFixedUtc);
+  LVersion := TVersionInfo.CreateUTC(4, 7, 5, 65, LFixedUtc);
 
   Assert.WillRaise(
     procedure
@@ -274,7 +273,7 @@ var
   LBumped: TVersionInfo;
 begin
   LFixedUtc := EncodeDateTime(2026, 12, 3, 18, 23, 43, 0);
-  LInitial := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, 61, LFixedUtc);
+  LInitial := TVersionInfo.CreateUTC(1, 1, 0, 61, LFixedUtc);
   LBumped := LInitial.BumpVersion(ABumpKind, LFixedUtc);
 
   Assert.AreEqual(AExpectedDot, LBumped.AsDotString);
@@ -287,7 +286,7 @@ var
   LBumped: TVersionInfo;
 begin
   LFixedUtc := EncodeDateTime(2026, 12, 3, 18, 23, 43, 0);
-  LSource := TVersionInfo.CreateUTC('TaurusTLS', 2, 5, 3, High(Word), LFixedUtc);
+  LSource := TVersionInfo.CreateUTC(2, 5, 3, High(Word), LFixedUtc);
   LBumped := LSource.BumpVersion(bkBuild, LFixedUtc);
 
   Assert.AreEqual('2.5.4.0', LBumped.AsDotString);
@@ -301,9 +300,9 @@ var
   LReleaseMax: TVersionInfo;
 begin
   LFixedUtc := EncodeDateTime(2026, 12, 3, 18, 23, 43, 0);
-  LMajorMax := TVersionInfo.CreateUTC('P', High(Word), 0, 0, 1, LFixedUtc);
-  LMinorMax := TVersionInfo.CreateUTC('P', 1, High(Word), 0, 1, LFixedUtc);
-  LReleaseMax := TVersionInfo.CreateUTC('P', 1, 0, High(Word), High(Word), LFixedUtc);
+  LMajorMax := TVersionInfo.CreateUTC(High(Word), 0, 0, 1, LFixedUtc);
+  LMinorMax := TVersionInfo.CreateUTC(1, High(Word), 0, 1, LFixedUtc);
+  LReleaseMax := TVersionInfo.CreateUTC(1, 0, High(Word), High(Word), LFixedUtc);
 
   Assert.WillRaise(
     procedure
@@ -391,7 +390,7 @@ var
   LResult: TEngineResult;
   LVersion: TVersionInfo;
 begin
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 0, 0, 1, 1.0);
+  LVersion := TVersionInfo.CreateUTC(1, 0, 0, 1, 1.0);
   LMaster := TMasterConfig.Create;
   LTarget := TTargetConfig.Create;
   LResolved := TResolvedTargetFiles.Create;
@@ -712,21 +711,21 @@ var
   LVersion: TVersionInfo;
   LBumped: TVersionInfo;
 begin
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, 62);
+  LVersion := TVersionInfo.CreateUTC(1, 1, 0, 62);
   Assert.AreEqual(Cardinal(62), LVersion.SemVerPatch);
   Assert.AreEqual('1.1.62', LVersion.AsSemVerString);
 
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 1, 62);
+  LVersion := TVersionInfo.CreateUTC(1, 1, 1, 62);
   Assert.AreEqual(Cardinal(65598), LVersion.SemVerPatch);
   Assert.AreEqual('1.1.65598', LVersion.AsSemVerString);
 
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 1, 1, 0, High(Word));
+  LVersion := TVersionInfo.CreateUTC(1, 1, 0, High(Word));
   Assert.AreEqual(Cardinal(65535), LVersion.SemVerPatch);
   LBumped := LVersion.BumpVersion(bkBuild);
   Assert.AreEqual(Cardinal(65536), LBumped.SemVerPatch);
   Assert.AreEqual('1.1.65536', LBumped.AsSemVerString);
 
-  LVersion := TVersionInfo.CreateUTC('TaurusTLS', 2, 3, High(Word), High(Word));
+  LVersion := TVersionInfo.CreateUTC(2, 3, High(Word), High(Word));
   Assert.AreEqual(High(Cardinal), LVersion.SemVerPatch);
   Assert.AreEqual('2.3.4294967295', LVersion.AsSemVerString);
 end;

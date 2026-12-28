@@ -167,7 +167,7 @@ begin
     LFiles.ExplicitForms.Add('Source/Design/ExtraDialog.lfm');
     LFiles.Resources.Add('Source/Design/Icons.lrs');
 
-    LVersion := TVersionInfo.CreateUTC('Demo', 2, 3, 4, 56);
+    LVersion := TVersionInfo.CreateUTC(2, 3, 4, 56);
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
       Assert.AreEqual(tkLpk, LTransformer.GetKind);
@@ -297,7 +297,7 @@ begin
     LTarget.TemplatePath := 'templates/DemoRT.lpk';
     LTarget.OutputPath := 'Packages/Lazarus/DemoRT.lpk';
 
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 2, 0, 9);
+    LVersion := TVersionInfo.CreateUTC(1, 2, 0, 9);
 
     // DryRun must not create the output file.
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, True);
@@ -424,7 +424,7 @@ begin
     LUnit.FormName := 'MainForm';
     LFiles.Units.Add(LUnit);
 
-    LVersion := TVersionInfo.CreateUTC('DemoApp', 3, 1, 2, 77);
+    LVersion := TVersionInfo.CreateUTC(3, 1, 2, 77);
     LContext := TTransformContext.Create(LMaster, LTarget, LVersion, LFiles, False);
     try
       Assert.AreEqual(tkLpi, LTransformer.GetKind);
@@ -526,7 +526,7 @@ begin
     LTarget.Name := 'BadTarget';
     LTarget.TemplatePath := 'templates/Invalid.xml';
     LTarget.OutputPath := 'out/BadTarget.lpk';
-    LVersion := TVersionInfo.CreateUTC('Demo', 1, 0, 0, 0);
+    LVersion := TVersionInfo.CreateUTC(1, 0, 0, 0);
 
     LTarget.Kind := tkLpk;
     LTarget.Toolchain := tcLazarus;

@@ -10,8 +10,8 @@ This document describes all INI configuration files read by `versionmanager`, in
 
 | File | Default Location | Purpose |
 | --- | --- | --- |
-| **Master config** | `versionmanager.ini` (or `-c` / `--config`) | Repository paths, version include settings, copyright string, scanner exclusions, and file-size limit. |
-| **Version file** | `version.ini` (configured by `[Repository] VersionFile`) | Current product name, 4-part numeric version, and UTC timestamp. |
+| **Master config** | `versionmanager.ini` (or `-c` / `--config`) | Repository paths, product name, version include settings, author/copyright strings, scanner exclusions, and file-size limit. |
+| **Version file** | `version.ini` (configured by `[Repository] VersionFile`) | Current 4-part numeric version and UTC timestamp. |
 | **Target configs** | `<TargetsConfigDir>/**/*.ini` | Per-target generation rules for Delphi (`.dproj` + paired `.dpk`, `.groupproj`, `.dspec`) and Lazarus (`.lpk`, `.lpi`). |
 
 ### Common Rules
@@ -45,6 +45,7 @@ Loaded by `TConfigRepository.LoadMasterConfig`.
 | `VersionCompatFile` | Optional | *(empty — disabled)* | Output path for the read-only compatibility `version.txt` file. |
 | `VersionIncludeFile` | Optional (paired) | *(empty — disabled)* | Output path for the generated Pascal version include (`.inc`) file. **Must** be set together with `VersionIncludeTemplate`. |
 | `VersionIncludeTemplate` | Optional (paired) | *(empty — disabled)* | Source template for the Pascal version include file. **Must** be set together with `VersionIncludeFile`. |
+| `Product` | **Mandatory** | — | Product name (e.g., `TaurusTLS`). Must be non-empty and **must not** contain `;` (delimiter conflict with Delphi `VerInfo_Keys`). Applied to `version.txt`, version include `.inc` (`$(PRODUCT)`), and `Copyright` (`$(PRODUCT)`). |
 | `Author` | Optional | *(empty — disabled)* | Author/company name applied to version include `.inc` (`$(AUTHOR)`), `Copyright` (`$(AUTHOR)`), Delphi `.dproj` (`VerInfo_Keys` `CompanyName`), Delphi `.dspec` (`metadata.authors`), and Lazarus `.lpk` (`<Author Value="..."/>`). **Must not** contain `;` (delimiter conflict with Delphi `VerInfo_Keys`). When omitted/empty, existing template author values are preserved. |
 | `Copyright` | Optional | *(empty — disabled)* | Copyright template string applied to version include `.inc` (`$(COPYRIGHT)`), Delphi `.dproj` (`VerInfo_Keys` `LegalCopyright`), and Delphi `.dspec` (`metadata.copyright`). Supports `$(YEAR)`, `$(PRODUCT)`, and `$(AUTHOR)` placeholders. **Must not** contain `;` (delimiter conflict with Delphi `VerInfo_Keys`). Raises `EConfigError` when `$(AUTHOR)` is referenced while `Author` is empty. When omitted/empty, existing template copyright values are preserved. |
 | `TemplatesDir` | Optional | `templates` | Base templates directory path. |
@@ -69,6 +70,7 @@ VersionIncludeFile=Source/TaurusTLS_Vers.inc
 VersionIncludeTemplate=templates/TaurusTLS_Vers.inc.template
 TemplatesDir=templates
 TargetsConfigDir=config/targets
+Product=TaurusTLS
 Author=TaurusTLS Developers
 Copyright=Copyright (c) $(YEAR) $(AUTHOR).  All Rights Reserved.
 
@@ -80,13 +82,12 @@ ExcludedDirs=.git;.svn;__history;__recovery;Temp;backup;lib;bin;Win32;Win64;WinA
 
 ## 2. Version File (`version.ini`)
 
-Loaded and saved by `TVersionStore`. The `[Version]` section **must** exist and all 6 keys below are **mandatory**.
+Loaded and saved by `TVersionStore`. The `[Version]` section **must** exist and all 5 keys below are **mandatory**.
 
 ### `[Version]`
 
 | Key | Requirement | Type / Range | Description & Validation |
 | --- | --- | --- | --- |
-| `Product` | **Mandatory** | Non-empty string | Product name (e.g., `TaurusTLS`). Must not be blank. |
 | `Major` | **Mandatory** | Word (`0`–`65535`) | Major version component. |
 | `Minor` | **Mandatory** | Word (`0`–`65535`) | Minor version component. |
 | `Release` | **Mandatory** | Word (`0`–`65535`) | Release/patch version component. |
@@ -102,7 +103,6 @@ Loaded and saved by `TVersionStore`. The `[Version]` section **must** exist and 
 
 ```ini
 [Version]
-Product=TaurusTLS
 Major=1
 Minor=1
 Release=0
@@ -267,7 +267,7 @@ Applied when non-empty:
 | Placeholder | Value |
 | --- | --- |
 | `$(YEAR)` | 4-digit year from `LastChange` (UTC) in `version.ini`. |
-| `$(PRODUCT)` | `Product` from `version.ini`. |
+| `$(PRODUCT)` | `Product` from `versionmanager.ini`. |
 | `$(AUTHOR)` | `Author` from `config/versionmanager.ini` (required if referenced). |
 
 Applied to:
@@ -282,7 +282,7 @@ Applied to:
 | Placeholder | Value |
 | --- | --- |
 | `$(COPYRIGHT)` | Resolved `Copyright` string with `'` escaped as `''` (expanded before `$(PRODUCT)`, `$(AUTHOR)`, and `$(YEAR)`). |
-| `$(PRODUCT)` | `Product` from `version.ini`. |
+| `$(PRODUCT)` | `Product` from `versionmanager.ini` with `'` escaped as `''`. |
 | `$(AUTHOR)` | `Author` from `config/versionmanager.ini` with `'` escaped as `''`. |
 | `$(MAJOR)` | Major version number. |
 | `$(MINOR)` | Minor version number. |
