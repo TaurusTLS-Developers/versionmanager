@@ -117,6 +117,9 @@ type
 
     [Test]
     procedure FileHelper_WriteUtf8NoBom_CreatesParentDirAndOmitsBom;
+
+    [Test]
+    procedure FileHelper_WriteUtf8NoBom_NormalizesAllLineEndingsToCrlf;
   end;
 
 implementation
@@ -758,6 +761,27 @@ begin
   finally
     LTarget.Free;
   end;
+end;
+
+procedure TVersionManagerTypesTests.FileHelper_WriteUtf8NoBom_NormalizesAllLineEndingsToCrlf;
+var
+  LFilePath: string;
+  LBytes: TBytes;
+  LExpected: TBytes;
+begin
+  LFilePath := TPath.Combine(FTempDir, 'crlf_test.txt');
+
+  // LF-only input
+  TFileHelper.WriteUtf8NoBom(LFilePath, 'Line1'#10'Line2'#10'Line3'#10);
+  LBytes := TFile.ReadAllBytes(LFilePath);
+  LExpected := TEncoding.UTF8.GetBytes('Line1'#13#10'Line2'#13#10'Line3'#13#10);
+  Assert.AreEqual(LExpected, LBytes, 'LF-only input should be normalized to CRLF');
+
+  // Mixed CRLF, LF, and bare CR input
+  TFileHelper.WriteUtf8NoBom(LFilePath, 'A'#13#10'B'#10'C'#13'D'#10);
+  LBytes := TFile.ReadAllBytes(LFilePath);
+  LExpected := TEncoding.UTF8.GetBytes('A'#13#10'B'#13#10'C'#13#10'D'#13#10);
+  Assert.AreEqual(LExpected, LBytes, 'Mixed line endings should be normalized to CRLF');
 end;
 
 initialization

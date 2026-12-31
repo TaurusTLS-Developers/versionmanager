@@ -1143,7 +1143,10 @@ begin
   TPathHelper.EnsureParentDirectory(AFilePath);
   LUtf8NoBom := TUTF8Encoding.Create(False);
   try
-    TFile.WriteAllText(AFilePath, AContent, LUtf8NoBom);
+    TFile.WriteAllText(AFilePath,
+      AdjustLineBreaks(AContent, tlbsCRLF),
+      LUtf8NoBom
+    );
   finally
     LUtf8NoBom.Free;
   end;

@@ -216,24 +216,30 @@ procedure TVersionStore.Save(const AVersion: TVersionInfo);
 var
   LUtf8NoBom: TEncoding;
   LIni: TMemIniFile;
+  LLines: TStringList;
 begin
   TPathHelper.EnsureParentDirectory(FFilePath);
 
-  LUtf8NoBom := TUTF8Encoding.Create(False);
+  LUtf8NoBom := nil;
+  LIni := nil;
+  LLines := nil;
   try
+    LUtf8NoBom := TUTF8Encoding.Create(False);
     LIni := TMemIniFile.Create(FFilePath, LUtf8NoBom);
-    try
-      LIni.WriteInteger(CVersionSection, 'Major', AVersion.Major);
-      LIni.WriteInteger(CVersionSection, 'Minor', AVersion.Minor);
-      LIni.WriteInteger(CVersionSection, 'Release', AVersion.Release);
-      LIni.WriteInteger(CVersionSection, 'Build', AVersion.Build);
-      LIni.WriteString(CVersionSection, 'LastChange',
-        TVersionInfo.FormatUtcIso8601(AVersion.LastChangeUtc));
-      LIni.UpdateFile;
-    finally
-      LIni.Free;
-    end;
+    LLines := TStringList.Create;
+
+    LIni.WriteInteger(CVersionSection, 'Major', AVersion.Major);
+    LIni.WriteInteger(CVersionSection, 'Minor', AVersion.Minor);
+    LIni.WriteInteger(CVersionSection, 'Release', AVersion.Release);
+    LIni.WriteInteger(CVersionSection, 'Build', AVersion.Build);
+    LIni.WriteString(CVersionSection, 'LastChange',
+      TVersionInfo.FormatUtcIso8601(AVersion.LastChangeUtc));
+    LIni.GetStrings(LLines);
+
+    TFileHelper.WriteUtf8NoBom(FFilePath, LLines.Text);
   finally
+    LLines.Free;
+    LIni.Free;
     LUtf8NoBom.Free;
   end;
 end;
