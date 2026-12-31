@@ -4,6 +4,7 @@ interface
 
 uses
   System.SysUtils,
+  System.Classes,
   System.IOUtils,
   DUnitX.TestFramework,
   VersionManager.Types,
@@ -50,6 +51,9 @@ type
 
     [Test]
     procedure Engine_ExternalConfig_ResolvesTargetsAndTemplatesOutsideWorkspace;
+
+    [Test]
+    procedure Engine_BumpAndGenerate_AllOutputsUsePureCrlfLineEndings;
   end;
 
 implementation
@@ -698,6 +702,93 @@ begin
       Assert.IsTrue(TFile.Exists(LOutDproj));
       Assert.IsTrue(TFile.ReadAllText(LOutDproj, TEncoding.UTF8).Contains('Alpha.pas'));
       Assert.IsFalse(TDirectory.Exists(TPath.Combine(LExternalDir, 'Out')));
+    finally
+      LResult.Free;
+    end;
+  finally
+    LRequest.Free;
+    LEngine.Free;
+    LRegistry.Free;
+  end;
+end;
+
+procedure TVersionManagerEngineTests.Engine_BumpAndGenerate_AllOutputsUsePureCrlfLineEndings;
+  procedure AssertPureCrlfNoBom(const AFilePath: string);
+  var
+    LBytes: TBytes;
+    I: Integer;
+    LHasCrlf: Boolean;
+  begin
+    Assert.IsTrue(TFile.Exists(AFilePath), 'Expected file to exist: ' + AFilePath);
+    LBytes := TFile.ReadAllBytes(AFilePath);
+    Assert.IsTrue(Length(LBytes) >= 2, 'Expected non-empty file: ' + AFilePath);
+
+    // Must not start with UTF-8 BOM (EF BB BF)
+    if Length(LBytes) >= 3 then
+      Assert.IsFalse((LBytes[0] = $EF) and (LBytes[1] = $BB) and (LBytes[2] = $BF),
+        'Unexpected UTF-8 BOM in: ' + AFilePath);
+
+    LHasCrlf := False;
+    for I := 0 to High(LBytes) do
+    begin
+      if LBytes[I] = $0A then
+      begin
+        Assert.IsTrue((I > 0) and (LBytes[I - 1] = $0D),
+          'Bare LF found in: ' + AFilePath);
+        LHasCrlf := True;
+      end
+      else if LBytes[I] = $0D then
+        Assert.IsTrue((I < High(LBytes)) and (LBytes[I + 1] = $0A),
+          'Bare CR found in: ' + AFilePath);
+    end;
+
+    Assert.IsTrue(LHasCrlf, 'Expected at least one CRLF in: ' + AFilePath);
+    Assert.IsTrue((LBytes[High(LBytes) - 1] = $0D) and (LBytes[High(LBytes)] = $0A),
+      'Expected trailing CRLF in: ' + AFilePath);
+  end;
+var
+  LRegistry: TTransformerRegistry;
+  LEngine: TVersionManagerEngine;
+  LRequest: TEngineRequest;
+  LResult: TEngineResult;
+  LFile: string;
+  LCheckedCount: Integer;
+  LVersionPath: string;
+begin
+  CreateStandardWorkspace;
+
+  // Overwrite include template with LF-only bytes directly to simulate a Unix-checked-out template
+  TFile.WriteAllText(
+    TPath.Combine(FTempDir, TPath.Combine('templates', 'Demo_Vers.inc.template')),
+    'const DEMO_VERSION = ''$(VERSION)'';'#10'const DEMO_LINE2 = ''LF'';'#10,
+    TEncoding.UTF8);
+
+  LRegistry := TVersionManagerFactory.CreateDefaultRegistry;
+  LEngine := TVersionManagerFactory.CreateEngine(nil, LRegistry);
+  LRequest := TEngineRequest.Create;
+  try
+    LRequest.WorkspaceDir := FTempDir;
+    LRequest.ConfigPath := 'versionmanager.ini';
+    LRequest.Action := caBump;
+    LRequest.BumpKind := bkBuild;
+    LRequest.GenerateAfterBump := True;
+
+    LResult := LEngine.Execute(LRequest);
+    try
+      Assert.IsTrue(LResult.Success, LResult.Errors.Text);
+      Assert.AreEqual(Integer(ExitCodeSuccess), LResult.ExitCode);
+      Assert.IsTrue(LResult.UpdatedFiles.Count > 0, 'Expected generated/updated files');
+
+      LVersionPath := TPath.Combine(FTempDir, 'version.ini');
+      AssertPureCrlfNoBom(LVersionPath);
+
+      LCheckedCount := 0;
+      for LFile in LResult.UpdatedFiles do
+      begin
+        AssertPureCrlfNoBom(LFile);
+        Inc(LCheckedCount);
+      end;
+      Assert.IsTrue(LCheckedCount >= 4, 'Expected compat, include, Delphi, and Lazarus outputs to be checked');
     finally
       LResult.Free;
     end;
